@@ -1166,3 +1166,9 @@ h2 {
 .tone-list .placeholder {
   visibility: hidden;
 }
+
+/* A switch in a panel heading keeps its tap size without making the heading row taller than the
+   title, so panel contents start where they do in Chord Atlas. */
+.section-heading .mode-switch {
+  margin-block: -8px;
+}
