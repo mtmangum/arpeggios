@@ -122,16 +122,6 @@ export class ProgressionPlan {
     };
   }
 
-  /** The guide tone that lands on chord `index`'s 3rd, from the previous chord's 7th. */
-  incomingGuide(index: number): GuideTone | undefined {
-    return this.guideTones[(index - 1 + this.steps.length) % this.steps.length];
-  }
-
-  /** The guide tone that leaves chord `index`'s 7th for the next chord's 3rd. */
-  outgoingGuide(index: number): GuideTone | undefined {
-    return this.guideTones[index];
-  }
-
   /**
    * The price of going from one chord's line to the next: how far the hand moves along the neck,
    * plus half the pitch leap from the last note played to the first note of the next chord. A

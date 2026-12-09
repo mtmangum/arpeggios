@@ -7,6 +7,12 @@ export interface NoteAudio {
   readonly currentTime: number;
   /** Creates and resumes the audio context. Browsers require a user gesture before this works. */
   prepare(): Promise<void>;
+  /**
+   * Makes sure there is a running audio context for a sound played outside the sequencer, such as
+   * a click on a chord button, without restarting one that is already running (a loop may be
+   * using it). Like `prepare`, it must be called straight from a click or key press. Optional.
+   */
+  ensure?(): Promise<void>;
   /** Starts a plucked note at an audio-clock time (never earlier than `currentTime`). */
   pluck(midi: number, time: number): void;
   /** Changes the sound of notes plucked from now on; notes already sounding are left alone. */

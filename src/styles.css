@@ -1382,34 +1382,16 @@ h2 {
   letter-spacing: 0.3px;
   text-transform: uppercase;
 }
-.detail-line span:not(.detail-label),
-.detail-guides li {
+.detail-line span:not(.detail-label) {
   color: var(--ink);
 }
-.detail-guides {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.detail-guides .detail-none {
-  color: var(--muted);
-}
-/* Room for two guide tones of up to three lines each (two lines each once the card is wide). */
 .detail-box {
+  /* The box and the hand move can take one line or two; keep the card the same height. */
   min-height: 2.8em;
-}
-.detail-guides.reserve-room {
-  align-content: start;
-  min-height: calc(6 * 1.4em + 4px);
 }
 @media (max-width: 900px) {
   .detail-box {
     min-height: 1.4em;
-  }
-  .detail-guides.reserve-room {
-    min-height: calc(4 * 1.4em + 4px);
   }
 }
 

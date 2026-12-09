@@ -366,38 +366,12 @@ describe('the selected chord card in progression view', () => {
     expect(box).toMatch(/(same box as C|(up|down) \d+ frets? from C)$/);
   });
 
-  it('names the guide tones that lead into and out of a 7th chord', () => {
+  it('leaves the guide tones to the progression panel, whatever the chords', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Progression' }));
+    expect(card().querySelector('.progression-detail')?.textContent).not.toMatch(/guide|7th/i);
     fireEvent.click(screen.getByRole('button', { name: '7ths' }));
-    const select = screen.getByRole('combobox', { name: 'Progression' }) as HTMLSelectElement;
-    const index = [...select.options].findIndex((o) => /^ii7 – V7 – Imaj7/.test(o.text));
-    fireEvent.change(select, { target: { value: String(index) } });
-    fireEvent.click(chordButton('G7'));
-    const lines = [...card().querySelectorAll('.detail-guides li')].map((li) => li.textContent);
-    expect(lines).toEqual([
-      'The 7th (C) of Dm7 falls a half step to this 3rd (B)',
-      'This 7th (F) falls a half step to the 3rd (E) of Cmaj7',
-    ]);
-    fireEvent.click(chordButton('Dm7'));
-    expect([...card().querySelectorAll('.detail-guides li')].map((li) => li.textContent)).toEqual([
-      'This 7th (C) falls a half step to the 3rd (B) of G7',
-    ]);
-  });
-
-  it('suggests 7ths for triads, where there are no guide tones', () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Progression' }));
-    expect(card().querySelector('.detail-guides')?.textContent).toBe(
-      'Switch to 7ths to see guide tones',
-    );
-  });
-
-  it('keeps the room for two guide tones with 7th chords, so the card does not change height', () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Progression' }));
-    expect(card().querySelector('.detail-guides.reserve-room')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '7ths' }));
-    expect(card().querySelector('.detail-guides.reserve-room')).not.toBeNull();
+    expect(card().querySelector('.progression-detail')?.textContent).not.toMatch(/guide/i);
+    expect(document.querySelector('.guide-list')).not.toBeNull();
   });
 });

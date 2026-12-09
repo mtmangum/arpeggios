@@ -68,6 +68,16 @@ export class AudioEngine implements NoteAudio {
       throw new Error(`the browser is blocking audio (${context.state})`);
   }
 
+  /**
+   * For a sound outside the sequencer: uses the running context if there is one, so a loop keeps
+   * playing, and otherwise starts one as `prepare` does (so it must also come straight from a
+   * click). A context that is not running, such as a stuck one in Safari, is replaced.
+   */
+  async ensure(): Promise<void> {
+    if (this.context?.state === 'running') return;
+    await this.prepare();
+  }
+
   /** Forgets the context and everything built on it; the next `prepare` makes a new one. */
   reset(): void {
     const context = this.context;

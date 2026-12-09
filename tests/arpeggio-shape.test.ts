@@ -194,3 +194,35 @@ describe('ArpeggioShape', () => {
     );
   });
 });
+
+describe('voicing', () => {
+  it('is one note of each chord tone, low to high, from inside the box', () => {
+    for (const mode of ['major', 'minor'] as const) {
+      for (let index = 0; index < MusicalKey.count; index++) {
+        const key = new MusicalKey(index, mode);
+        for (const chord of [...key.chords, ...key.seventhChords]) {
+          for (const start of starts) {
+            const shape = ArpeggioShape.forChord(chord, start);
+            const voicing = shape.voicing;
+            const label = `${chord.name} @${start}`;
+            expect(voicing.map((n) => n.tone.role).sort(), label).toEqual(
+              Fretboard.tones(chord)
+                .map((tone) => tone.role)
+                .sort(),
+            );
+            expect(
+              voicing.map((n) => n.midi),
+              label,
+            ).toEqual([...voicing.map((n) => n.midi)].sort((a, b) => a - b));
+            for (const note of voicing) expect(shape.has(note), label).toBe(true);
+            // The lowest note of each tone that the box holds.
+            for (const note of voicing) {
+              const sameTone = shape.notes.filter((n) => n.tone.role === note.tone.role);
+              expect(note.midi, label).toBe(Math.min(...sameTone.map((n) => n.midi)));
+            }
+          }
+        }
+      }
+    }
+  });
+});

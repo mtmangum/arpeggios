@@ -31,6 +31,12 @@ function describeBox(shape: ArpeggioShape): string {
   return `Frets ${window.start}–${window.end}${window.includesOpen ? ' plus open strings' : ''}`;
 }
 
+/** The MIDI notes to strum for a chord in its box, low to high. */
+const strum = (shape: ArpeggioShape) => shape.voicing.map((note) => note.midi);
+
+/** The key's tonic in the octave from C3 to B3, a comfortable pitch for a single note. */
+const tonicMidi = (key: MusicalKey) => 48 + key.root.pitchClass;
+
 /** Which box of the neck to show and play: every position, or the one starting at this fret. */
 type PositionChoice = number | 'all';
 
@@ -208,6 +214,8 @@ export default function App() {
         onKeyChange={(index, nextMode) => {
           setKeyIndex(index);
           if (nextMode) setMode(nextMode);
+          // A key button sounds the key's tonic; the major/minor switch is silent.
+          else playback.sound([tonicMidi(new MusicalKey(index, mode))]);
         }}
       />
       <div className="workspace">
@@ -225,7 +233,10 @@ export default function App() {
               setProgressionIndex(index);
               setFocusStep(0);
             }}
-            onSelectStep={setFocusStep}
+            onSelectStep={(index) => {
+              setFocusStep(index);
+              if (plan) playback.sound(strum(plan.steps[index].shape));
+            }}
           />
         ) : (
           <ChordPalette
@@ -233,7 +244,10 @@ export default function App() {
             extension={extension}
             selected={chord}
             onExtensionChange={setExtension}
-            onSelect={setDegree}
+            onSelect={(index) => {
+              setDegree(index);
+              playback.sound(strum(ArpeggioShape.forChord(chords[index], boxStart)));
+            }}
           />
         )}
         <SelectedChord

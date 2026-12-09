@@ -1,5 +1,5 @@
 import type { Chord } from '../theory';
-import { Fretboard, type FretNote } from './Fretboard';
+import { Fretboard, type ChordRole, type FretNote } from './Fretboard';
 
 /** Frets in one position window: the reach of one hand position. */
 export const defaultSpan = 4;
@@ -112,5 +112,18 @@ export class ArpeggioShape {
 
   get descending(): readonly FretNote[] {
     return [...this.notes].reverse();
+  }
+
+  /**
+   * The chord as a few notes to strum: the lowest note of each chord tone in the box, from low to
+   * high. Every box holds every tone, so this is the whole chord, three or four notes.
+   */
+  get voicing(): readonly FretNote[] {
+    const lowest = new Map<ChordRole, FretNote>();
+    for (const note of this.notes) {
+      const best = lowest.get(note.tone.role);
+      if (!best || note.midi < best.midi) lowest.set(note.tone.role, note);
+    }
+    return [...lowest.values()].sort((a, b) => a.midi - b.midi);
   }
 }

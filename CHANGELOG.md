@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [0.10.0] - 2026-12-09
+
+### Added
+
+- Clicking a chord button sounds the chord, strummed from the low note to the high in the box it is played in, and clicking a key button sounds the key's tonic. It uses the guitar sound and delay you have set, and it adds to a loop that is playing without interrupting it. The neck stays silent, because clicking it chooses a box.
+
+## [0.9.1] - 2026-12-09
+
+### Changed
+
+- The Selected chord card no longer repeats the guide tones in progression view (they are listed in the progression panel), which also makes the card shorter. It keeps the chord's place in the loop and its box with how the hand moved to it.
+
 ## [0.9.0] - 2026-12-09
 
 ### Added

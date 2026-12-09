@@ -108,6 +108,39 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe('AudioEngine.ensure', () => {
+  it('starts a context when there is none, as prepare does', async () => {
+    const engine = new AudioEngine();
+    await engine.ensure();
+    expect(fake.contexts).toHaveLength(1);
+    expect(engine.currentTime).toBe(5);
+    expect(() => engine.pluck(60, 5.5)).not.toThrow();
+  });
+
+  it('keeps a running context, so a loop that is playing is not cut off', async () => {
+    const engine = await ready();
+    const [context] = fake.contexts;
+    await engine.ensure();
+    await engine.ensure();
+    expect(fake.contexts).toHaveLength(1);
+    expect(context.close).not.toHaveBeenCalled();
+    // The notes already built on that context are still there to be reused.
+    engine.pluck(60, 5.5);
+    await engine.ensure();
+    engine.pluck(60, 6);
+    expect(fake.buffers).toHaveLength(1);
+  });
+
+  it('replaces a context that is not running, which Safari can leave stuck', async () => {
+    const engine = await ready();
+    fake.contexts[0].state = 'interrupted';
+    fake.setState('running');
+    await engine.ensure();
+    expect(fake.contexts).toHaveLength(2);
+    expect(fake.contexts[0].close).toHaveBeenCalled();
+  });
+});
+
 describe('AudioEngine', () => {
   it('has no clock until prepared, and refuses to pluck', async () => {
     const engine = new AudioEngine();

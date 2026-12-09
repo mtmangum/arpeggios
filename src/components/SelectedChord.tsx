@@ -1,5 +1,4 @@
-import { Fretboard, type ChordRole, type GuideTone, type ProgressionPlan } from '../domain';
-import { describeMove } from './ProgressionPanel';
+import { Fretboard, type ChordRole, type ProgressionPlan } from '../domain';
 import type { Chord } from '../theory';
 
 const qualityNames: Record<Chord['quality'], string> = {
@@ -44,18 +43,16 @@ export function describeHandMove(frets: number, from: string): string {
 }
 
 /**
- * What the progression view adds to the card: where the chord sits in the loop, which box it is
- * played in and how far the hand moved to get there, and the guide tones that lead in and out.
+ * What the progression view adds to the card: where the chord sits in the loop, and which box it
+ * is played in and how far the hand moved to get there. (The guide tones are listed in the
+ * progression panel.)
  */
 function ProgressionDetail({ plan, index }: { plan: ProgressionPlan; index: number }) {
   const { steps } = plan;
   const step = steps[index];
   const move = plan.handMove(index);
-  const incoming = plan.incomingGuide(index);
-  const outgoing = plan.outgoingGuide(index);
   const { window } = step.shape;
   const name = (i: number) => steps[i].chord.name;
-  const note = (tone: GuideTone['seventh']) => tone.tone.note.name;
   return (
     <div className="progression-detail">
       <ol className="step-strip" aria-label={`Chord ${index + 1} of ${steps.length}`}>
@@ -78,32 +75,6 @@ function ProgressionDetail({ plan, index }: { plan: ProgressionPlan; index: numb
           {steps.length > 1 && ` · ${describeHandMove(move.frets, name(move.from))}`}
         </span>
       </p>
-      <div className="detail-line">
-        <span className="detail-label">Guide tones</span>
-        {/* With 7th chords some chords have two guide tones, some one, some none: keep the room so
-            the card, and the neck below it, do not move as the progression plays. */}
-        <ul className={`detail-guides${step.chord.isSeventh ? ' reserve-room' : ''}`}>
-          {incoming && (
-            <li>
-              The 7th ({note(incoming.seventh)}) of {name(incoming.from)}{' '}
-              {describeMove(incoming.semitones)} to this 3rd ({note(incoming.third)})
-            </li>
-          )}
-          {outgoing && (
-            <li>
-              This 7th ({note(outgoing.seventh)}) {describeMove(outgoing.semitones)} to the 3rd (
-              {note(outgoing.third)}) of {name(outgoing.to)}
-            </li>
-          )}
-          {!incoming && !outgoing && (
-            <li className="detail-none">
-              {step.chord.isSeventh
-                ? 'No 7th-to-3rd resolution at this chord'
-                : 'Switch to 7ths to see guide tones'}
-            </li>
-          )}
-        </ul>
-      </div>
     </div>
   );
 }

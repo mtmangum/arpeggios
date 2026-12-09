@@ -11,6 +11,9 @@ import {
   type NoteAudio,
 } from '../services';
 
+/** Time between the notes of a strummed chord, in seconds. */
+export const strumGapSeconds = 0.035;
+
 export const audioError =
   'Audio is unavailable. Check that your browser supports Web Audio and allows sound.';
 export const audioStalledMessage = 'The browser stopped the audio. Press Play to start it again.';
@@ -44,6 +47,12 @@ export interface PatternPlayback {
   delay: DelayControls;
   /** Changes any of the echo controls, playing or not; it takes hold at once. */
   setDelay: (change: Partial<DelayControls>) => void;
+  /**
+   * Sounds notes once, outside the loop, in the current guitar sound: one note, or several strummed
+   * from the first to the last. Call it from a click. It adds to a loop that is playing and never
+   * starts or stops one, and says nothing if the browser will not play audio (Play reports that).
+   */
+  sound: (midis: readonly number[]) => void;
   play: (sequence: TimedSequence, bpm: number) => void;
   /**
    * Swaps what is playing without stopping: the change takes hold on the next beat and the loop
@@ -116,6 +125,20 @@ export function usePatternPlayback(
     [player],
   );
 
+  const sound = useCallback(
+    (midis: readonly number[]) => {
+      if (midis.length === 0 || !audio.ensure) return;
+      audio
+        .ensure()
+        .then(() => {
+          const start = audio.currentTime + 0.01;
+          midis.forEach((midi, index) => audio.pluck(midi, start + index * strumGapSeconds));
+        })
+        .catch(() => undefined);
+    },
+    [audio],
+  );
+
   const setVoice = useCallback(
     (id: string) => {
       const voice = voiceById(id);
@@ -136,5 +159,5 @@ export function usePatternPlayback(
   }, [audio, delay, tempo]);
 
   useEffect(() => () => player.stop(), [player]);
-  return { playing, active, error, voiceId, setVoice, delay, setDelay, play, update, stop };
+  return { playing, active, error, voiceId, setVoice, delay, setDelay, sound, play, update, stop };
 }
