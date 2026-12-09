@@ -29,6 +29,13 @@ const delayReleaseEchoes = 4;
 const delayReleaseMin = 0.4;
 const delayReleaseMax = 2;
 
+/**
+ * How long a context may sit unused before `ensure` replaces it. Safari can leave a long-lived
+ * context silent while its clock runs, and an idle one is the one most likely to be stuck, so a
+ * click after a pause starts clean (a loop keeps its context alive by playing notes).
+ */
+export const idleContextMs = 5000;
+
 /** Owns browser audio resources; created lazily after a user gesture. */
 export class AudioEngine implements NoteAudio {
   private context?: AudioContext;
@@ -43,6 +50,8 @@ export class AudioEngine implements NoteAudio {
   private analyser?: AnalyserNode;
   private samples?: Float32Array<ArrayBuffer>;
   private echo?: DelaySettings;
+  /** When a note was last played (or the context was made), on the `performance.now` clock. */
+  private lastSound = 0;
 
   get currentTime(): number {
     return this.context?.currentTime ?? 0;
@@ -69,12 +78,14 @@ export class AudioEngine implements NoteAudio {
   }
 
   /**
-   * For a sound outside the sequencer: uses the running context if there is one, so a loop keeps
-   * playing, and otherwise starts one as `prepare` does (so it must also come straight from a
-   * click). A context that is not running, such as a stuck one in Safari, is replaced.
+   * For a sound outside the sequencer: uses the running context if it has been in use lately, so
+   * a loop keeps playing and a burst of clicks is not cut off, and otherwise starts a fresh one as
+   * `prepare` does (so it must also come straight from a click). A context that is not running,
+   * or has sat idle for `idleContextMs`, is replaced: Safari can leave such a context silent.
    */
   async ensure(): Promise<void> {
-    if (this.context?.state === 'running') return;
+    const recent = performance.now() - this.lastSound < idleContextMs;
+    if (this.context?.state === 'running' && recent) return;
     await this.prepare();
   }
 
@@ -114,6 +125,7 @@ export class AudioEngine implements NoteAudio {
     this.samples = new Float32Array(analyser.fftSize);
     this.output = compressor;
     this.context = context;
+    this.lastSound = performance.now();
     // The echo network is only built once a delay is switched on, so the plain sound path has
     // nothing extra in it.
     if (this.echo) this.bus = this.createDelayBus(context, compressor);
@@ -199,6 +211,7 @@ export class AudioEngine implements NoteAudio {
   pluck(midi: number, time: number): void {
     const context = this.context;
     if (!context) throw new Error('Audio is not ready');
+    this.lastSound = performance.now();
     const sound = this.voice;
     const source = context.createBufferSource();
     source.buffer = this.buffer(context, sound, midi);

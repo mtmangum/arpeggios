@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.10.1] - 2026-12-09
+
+### Fixed
+
+- Key and chord buttons could be silent in Safari after the page had been idle. A click now starts a fresh audio context when the running one has gone five seconds without a note, since Safari can leave an idle context silent while its clock keeps running. Notes played, including a running loop, count as use.
+- A click that cannot play audio now shows the same message as Play instead of staying silent, and a later successful click clears it.
+
 ## [0.10.0] - 2026-12-09
 
 ### Added

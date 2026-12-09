@@ -11,6 +11,13 @@ import {
   type NoteAudio,
 } from '../services';
 
+/** What to tell the user when the audio would not start or stalled. */
+function describeAudioError(error: unknown): string {
+  if (error instanceof AudioStalledError) return audioStalledMessage;
+  const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
+  return audioError + reason;
+}
+
 /** Time between the notes of a strummed chord, in seconds. */
 export const strumGapSeconds = 0.035;
 
@@ -50,7 +57,7 @@ export interface PatternPlayback {
   /**
    * Sounds notes once, outside the loop, in the current guitar sound: one note, or several strummed
    * from the first to the last. Call it from a click. It adds to a loop that is playing and never
-   * starts or stops one, and says nothing if the browser will not play audio (Play reports that).
+   * starts or stops one. If the browser will not play audio it sets `error`, as Play does.
    */
   sound: (midis: readonly number[]) => void;
   play: (sequence: TimedSequence, bpm: number) => void;
@@ -100,12 +107,7 @@ export function usePatternPlayback(
         current.current = null;
         setPlaying(false);
         setActive(null);
-        if (error instanceof AudioStalledError) {
-          setError(audioStalledMessage);
-          return;
-        }
-        const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
-        setError(audioError + reason);
+        setError(describeAudioError(error));
       };
       setError('');
       setPlaying(true);
@@ -133,8 +135,10 @@ export function usePatternPlayback(
         .then(() => {
           const start = audio.currentTime + 0.01;
           midis.forEach((midi, index) => audio.pluck(midi, start + index * strumGapSeconds));
+          // Audio that plays means any earlier complaint about it is out of date.
+          setError('');
         })
-        .catch(() => undefined);
+        .catch((problem: unknown) => setError(describeAudioError(problem)));
     },
     [audio],
   );

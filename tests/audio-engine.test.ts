@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine } from '../src/services';
+import { AudioEngine, idleContextMs } from '../src/services';
 
 function fakeNode() {
   const node = { connect: vi.fn((next: unknown) => next), disconnect: vi.fn() };
@@ -129,6 +129,33 @@ describe('AudioEngine.ensure', () => {
     await engine.ensure();
     engine.pluck(60, 6);
     expect(fake.buffers).toHaveLength(1);
+  });
+
+  it('replaces a running context that has sat idle, since Safari can leave it silent', async () => {
+    let now = 10_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const engine = await ready();
+    now += idleContextMs - 1;
+    await engine.ensure();
+    expect(fake.contexts).toHaveLength(1);
+    now += 2;
+    await engine.ensure();
+    expect(fake.contexts).toHaveLength(2);
+    expect(fake.contexts[0].close).toHaveBeenCalled();
+    clock.mockRestore();
+  });
+
+  it('counts every note played as use, so a loop keeps its context', async () => {
+    let now = 10_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const engine = await ready();
+    for (let i = 0; i < 5; i++) {
+      now += idleContextMs - 100;
+      engine.pluck(60, 5.5);
+      await engine.ensure();
+    }
+    expect(fake.contexts).toHaveLength(1);
+    clock.mockRestore();
   });
 
   it('replaces a context that is not running, which Safari can leave stuck', async () => {

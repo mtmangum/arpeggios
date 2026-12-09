@@ -171,14 +171,21 @@ describe('what stays silent', () => {
     expect(audio.ensures).toBe(0);
   });
 
-  it('keeps quiet, without an error, when the browser will not play audio', async () => {
+  it('says so, as Play does, when the browser will not play audio, and stops saying so once it does', async () => {
     audio.ensure = () => Promise.reject(new Error('blocked'));
     render(<App />);
     fireEvent.click(chordButton('F'));
     await wait(10);
     expect(audio.plucks).toHaveLength(0);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Audio is unavailable');
+    expect(screen.getByRole('alert').textContent).toContain('blocked');
+    // The click still did its other job.
     expect(chordButton('F').getAttribute('aria-pressed')).toBe('true');
+    audio.ensure = () => Promise.resolve();
+    fireEvent.click(chordButton('G'));
+    await wait(10);
+    expect(audio.plucks.length).toBeGreaterThan(0);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
