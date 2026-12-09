@@ -798,6 +798,12 @@ h2 {
   font-weight: 400;
   letter-spacing: 0;
 }
+/* At the right of the masthead: the copy-link button and the theme. */
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .header-settings {
   position: relative;
   display: flex;
@@ -870,7 +876,7 @@ h2 {
     gap: 8px;
     padding-block: 12px;
   }
-  .header-settings {
+  .header-tools {
     margin-left: auto;
   }
   /* Collapse the tiles behind one trigger so the header stays a single row. */
@@ -1174,7 +1180,8 @@ h2 {
    lines, but a staff runs from 69 to 160 px tall depending on the notes, so both cards share a
    height that fits 99% of patterns (136 px of staff plus the card padding), with their content
    centred. The rare staff that is taller makes the row taller; side by side the row stretches
-   the cards to match, and stacked they simply grow. */
+   the cards to match, and stacked they simply grow. Each card has a caption with a button that
+   makes it fill the screen. */
 .readout-pair {
   --card-height: 158px;
   display: flex;
@@ -1182,16 +1189,55 @@ h2 {
   gap: 10px;
   margin: 8px 0 0;
 }
-.pattern-readout .readout-pair .tab {
+.readout-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.readout-card.tab-card {
   flex: 0 1 auto;
   max-width: 50%;
+}
+.readout-card.notation-card {
+  flex: 1 1 0;
+}
+.readout-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.readout-card-title {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.expand-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.expand-button[aria-pressed='true'] {
+  color: var(--accent);
+}
+.pattern-readout .readout-card .tab {
+  flex: 1;
   margin: 0;
   min-height: var(--card-height);
   display: grid;
   align-content: center;
 }
-.readout-pair .notation-scroll {
-  flex: 1 1 0;
+.readout-card .notation-scroll {
+  flex: 1;
   min-width: 0;
   min-height: var(--card-height);
   margin: 0;
@@ -1199,18 +1245,45 @@ h2 {
   align-items: center;
 }
 /* Keep the staff at its natural size so a long pattern scrolls instead of being squeezed. */
-.readout-pair .notation {
+.readout-card .notation {
   flex: none;
 }
 @media (max-width: 900px) {
   .readout-pair {
     flex-direction: column;
   }
-  .pattern-readout .readout-pair .tab {
+  .readout-card.tab-card {
     max-width: none;
   }
-  .readout-pair .notation-scroll {
+  .readout-card.notation-card {
     flex: none;
+  }
+}
+/* Expanded, a card fills the row and the other steps aside. */
+.readout-card.tab-card.is-expanded,
+.readout-card.notation-card.is-expanded {
+  flex: 1 1 100%;
+  max-width: none;
+}
+.readout-card.is-hidden {
+  display: none;
+}
+@media (max-width: 900px) {
+  /* Stacked, the cards are already full width, so there is nothing to toggle. */
+  .readout-card.is-hidden {
+    display: flex;
+  }
+  .expand-button {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .readout-card-head {
+    min-height: 44px;
+  }
+  .expand-button {
+    width: 44px;
+    height: 44px;
   }
 }
 .notation-scroll {
@@ -1254,6 +1327,90 @@ h2 {
   background: var(--subtle);
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+
+/* Selected chord card: what the progression view adds under the tones. */
+.progression-detail {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.step-strip {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step-strip li {
+  display: grid;
+  justify-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.step-strip li span {
+  font-size: 11px;
+}
+.step-strip li strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.step-strip li.is-current {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.step-strip li.is-current span {
+  color: var(--accent);
+}
+.detail-line {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--muted);
+}
+.detail-label {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+.detail-line span:not(.detail-label),
+.detail-guides li {
+  color: var(--ink);
+}
+.detail-guides {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.detail-guides .detail-none {
+  color: var(--muted);
+}
+/* Room for two guide tones of up to three lines each (two lines each once the card is wide). */
+.detail-box {
+  min-height: 2.8em;
+}
+.detail-guides.reserve-room {
+  align-content: start;
+  min-height: calc(6 * 1.4em + 4px);
+}
+@media (max-width: 900px) {
+  .detail-box {
+    min-height: 1.4em;
+  }
+  .detail-guides.reserve-room {
+    min-height: calc(4 * 1.4em + 4px);
+  }
 }
 
 /* Selected chord card */
@@ -1326,15 +1483,9 @@ h2 {
 }
 
 /* The settings gear in the neck card's heading, and the popover of effects under it. */
-/* The copy-link button and the gear, together at the right of the heading. */
-.heading-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
 .effects-menu {
   position: relative;
+  margin-left: auto;
 }
 .copy-link {
   position: relative;

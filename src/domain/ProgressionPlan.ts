@@ -111,6 +111,28 @@ export class ProgressionPlan {
   }
 
   /**
+   * How far the hand moves to chord `index`'s box from the previous chord's, in frets (positive is
+   * up the neck). At the start of the loop the previous chord is the last one.
+   */
+  handMove(index: number): { from: number; frets: number } {
+    const from = (index - 1 + this.steps.length) % this.steps.length;
+    return {
+      from,
+      frets: this.steps[index].shape.window.start - this.steps[from].shape.window.start,
+    };
+  }
+
+  /** The guide tone that lands on chord `index`'s 3rd, from the previous chord's 7th. */
+  incomingGuide(index: number): GuideTone | undefined {
+    return this.guideTones[(index - 1 + this.steps.length) % this.steps.length];
+  }
+
+  /** The guide tone that leaves chord `index`'s 7th for the next chord's 3rd. */
+  outgoingGuide(index: number): GuideTone | undefined {
+    return this.guideTones[index];
+  }
+
+  /**
    * The price of going from one chord's line to the next: how far the hand moves along the neck,
    * plus half the pitch leap from the last note played to the first note of the next chord. A
    * tiny pull toward the low end of the neck settles ties the same way every time.

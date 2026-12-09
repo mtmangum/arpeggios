@@ -1,4 +1,5 @@
-import { Fretboard, type ChordRole } from '../domain';
+import { Fretboard, type ChordRole, type GuideTone, type ProgressionPlan } from '../domain';
+import { describeMove } from './ProgressionPanel';
 import type { Chord } from '../theory';
 
 const qualityNames: Record<Chord['quality'], string> = {
@@ -36,7 +37,85 @@ function intervalName(role: ChordRole, semitones: number): string {
 
 const maxTones = 4;
 
-export function SelectedChord({ chord }: { chord: Chord }) {
+/** How the box moved, in words: "same box as G", "up 2 frets from C". */
+export function describeHandMove(frets: number, from: string): string {
+  if (frets === 0) return `same box as ${from}`;
+  return `${frets > 0 ? 'up' : 'down'} ${Math.abs(frets)} ${Math.abs(frets) === 1 ? 'fret' : 'frets'} from ${from}`;
+}
+
+/**
+ * What the progression view adds to the card: where the chord sits in the loop, which box it is
+ * played in and how far the hand moved to get there, and the guide tones that lead in and out.
+ */
+function ProgressionDetail({ plan, index }: { plan: ProgressionPlan; index: number }) {
+  const { steps } = plan;
+  const step = steps[index];
+  const move = plan.handMove(index);
+  const incoming = plan.incomingGuide(index);
+  const outgoing = plan.outgoingGuide(index);
+  const { window } = step.shape;
+  const name = (i: number) => steps[i].chord.name;
+  const note = (tone: GuideTone['seventh']) => tone.tone.note.name;
+  return (
+    <div className="progression-detail">
+      <ol className="step-strip" aria-label={`Chord ${index + 1} of ${steps.length}`}>
+        {steps.map((other, i) => (
+          <li
+            key={i}
+            className={i === index ? 'is-current' : undefined}
+            aria-current={i === index ? 'step' : undefined}
+          >
+            <span>{other.chord.degree}</span>
+            <strong>{other.chord.name}</strong>
+          </li>
+        ))}
+      </ol>
+      <p className="detail-line">
+        <span className="detail-label">Box</span>
+        <span className="detail-box">
+          Frets {window.start}–{window.end}
+          {window.includesOpen && ' plus open strings'}
+          {steps.length > 1 && ` · ${describeHandMove(move.frets, name(move.from))}`}
+        </span>
+      </p>
+      <div className="detail-line">
+        <span className="detail-label">Guide tones</span>
+        {/* With 7th chords some chords have two guide tones, some one, some none: keep the room so
+            the card, and the neck below it, do not move as the progression plays. */}
+        <ul className={`detail-guides${step.chord.isSeventh ? ' reserve-room' : ''}`}>
+          {incoming && (
+            <li>
+              The 7th ({note(incoming.seventh)}) of {name(incoming.from)}{' '}
+              {describeMove(incoming.semitones)} to this 3rd ({note(incoming.third)})
+            </li>
+          )}
+          {outgoing && (
+            <li>
+              This 7th ({note(outgoing.seventh)}) {describeMove(outgoing.semitones)} to the 3rd (
+              {note(outgoing.third)}) of {name(outgoing.to)}
+            </li>
+          )}
+          {!incoming && !outgoing && (
+            <li className="detail-none">
+              {step.chord.isSeventh
+                ? 'No 7th-to-3rd resolution at this chord'
+                : 'Switch to 7ths to see guide tones'}
+            </li>
+          )}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export function SelectedChord({
+  chord,
+  progression,
+}: {
+  chord: Chord;
+  /** In progression view: the plan and which of its chords this is. */
+  progression?: { plan: ProgressionPlan; index: number };
+}) {
   const tones = Fretboard.tones(chord);
   return (
     <aside className="panel detail" aria-labelledby="detail-title">
@@ -68,6 +147,7 @@ export function SelectedChord({ chord }: { chord: Chord }) {
           </li>
         )}
       </ul>
+      {progression && <ProgressionDetail plan={progression.plan} index={progression.index} />}
     </aside>
   );
 }

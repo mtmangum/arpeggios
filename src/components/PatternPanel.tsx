@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useFollowActive } from '../hooks/useFollowActive';
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
 import { NotationView } from './notation/NotationView';
@@ -83,6 +83,67 @@ export function PatternControls({
   );
 }
 
+type CardName = 'tab' | 'notation';
+const cardTitles: Record<CardName, string> = { tab: 'Tab', notation: 'Notation' };
+
+/**
+ * A card of the readout with a caption and a button that toggles it to fill the whole row: the
+ * other card steps aside, so a long pattern needs less scrolling. On narrow screens the cards
+ * already stack at full width, so there is nothing to toggle and both always show.
+ */
+function ReadoutCard({
+  name,
+  expanded,
+  hidden,
+  onToggle,
+  children,
+}: {
+  name: CardName;
+  /** This card is filling the row. */
+  expanded: boolean;
+  /** The other card is filling the row. */
+  hidden: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const title = cardTitles[name];
+  return (
+    <section
+      className={`readout-card ${name}-card${expanded ? ' is-expanded' : ''}${hidden ? ' is-hidden' : ''}`}
+    >
+      <div className="readout-card-head">
+        <span className="readout-card-title">{title}</span>
+        <button
+          type="button"
+          className="expand-button"
+          aria-label={`Expand ${title.toLowerCase()}`}
+          aria-pressed={expanded}
+          onClick={onToggle}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {expanded ? (
+              <path d="M3 12h6M6 9l3 3-3 3M21 12h-6M18 9l-3 3 3 3" />
+            ) : (
+              <path d="M9 12H3M6 9l-3 3 3 3M15 12h6M18 9l3 3-3 3" />
+            )}
+          </svg>
+        </button>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 /** The tab and notes of what is playing, or why nothing can be. */
 export function PatternReadout({
   sequence,
@@ -98,6 +159,9 @@ export function PatternReadout({
   playback: PatternPlayback;
   emptyMessage: string;
 }) {
+  const [expanded, setExpanded] = useState<CardName | null>(null);
+  const toggle = (name: CardName) => () => setExpanded((now) => (now === name ? null : name));
+
   // While playing, the tab scrolls to keep the sounding note's column in view. The text is
   // monospace, so a column is the same number of pixels wherever it is.
   const tabRef = useRef<HTMLPreElement>(null);
@@ -132,15 +196,29 @@ export function PatternReadout({
             {playback.playing && ' · change anything and it carries on'}
           </p>
           <div className="readout-pair">
-            <pre className="tab" aria-label="Tab" ref={tabRef}>
-              {sequence.toTab()}
-            </pre>
-            <NotationView
-              events={sequence.events}
-              fifths={fifths}
-              labels={sequence.partLabels}
-              active={playback.active?.index}
-            />
+            <ReadoutCard
+              name="tab"
+              expanded={expanded === 'tab'}
+              hidden={expanded === 'notation'}
+              onToggle={toggle('tab')}
+            >
+              <pre className="tab" aria-label="Tab" ref={tabRef}>
+                {sequence.toTab()}
+              </pre>
+            </ReadoutCard>
+            <ReadoutCard
+              name="notation"
+              expanded={expanded === 'notation'}
+              hidden={expanded === 'tab'}
+              onToggle={toggle('notation')}
+            >
+              <NotationView
+                events={sequence.events}
+                fifths={fifths}
+                labels={sequence.partLabels}
+                active={playback.active?.index}
+              />
+            </ReadoutCard>
           </div>
           <p className="hint notation-note">Written an octave above where the guitar sounds.</p>
           <p className="chord-notes">

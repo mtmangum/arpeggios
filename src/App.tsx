@@ -10,6 +10,7 @@ import { ProgressionPanel } from './components/ProgressionPanel';
 import { SelectedChord } from './components/SelectedChord';
 import { parseShareState, type ShareState } from './config/shareUrl';
 import { usePatternPlayback } from './hooks/usePatternPlayback';
+import { readStoredTheme, useTheme } from './hooks/useTheme';
 import { useShareUrl } from './hooks/useShareUrl';
 import { useStartOnGesture } from './hooks/useStartOnGesture';
 import {
@@ -36,8 +37,9 @@ type PositionChoice = number | 'all';
 export default function App() {
   // A link opens the page as it was shared; anything missing or invalid is the default.
   const [initial] = useState(() =>
-    parseShareState(typeof window === 'undefined' ? '' : window.location.search),
+    parseShareState(typeof window === 'undefined' ? '' : window.location.search, readStoredTheme()),
   );
+  const theme = useTheme(initial.theme);
   const [mode, setMode] = useState<Mode>(initial.mode);
   const [keyIndex, setKeyIndex] = useState(initial.keyIndex);
   const [extension, setExtension] = useState<Extension>(initial.extension);
@@ -132,6 +134,7 @@ export default function App() {
     subdivision,
     tempo,
     voiceId: playback.voiceId,
+    theme: theme.preference,
     play: playing || armed,
     delay: playback.delay,
   };
@@ -197,7 +200,7 @@ export default function App() {
 
   return (
     <main>
-      <AppHeader />
+      <AppHeader theme={theme} actions={<CopyLinkButton state={shareState} />} />
       <KeyControls
         musicalKey={key}
         view={view}
@@ -233,15 +236,15 @@ export default function App() {
             onSelect={setDegree}
           />
         )}
-        <SelectedChord chord={chord} />
+        <SelectedChord
+          chord={chord}
+          progression={inProgression && plan ? { plan, index: stepIndex } : undefined}
+        />
       </div>
       <section className="panel fretboard-panel" aria-labelledby="fretboard-title">
         <div className="section-heading">
           <h2 id="fretboard-title">{chord.name} across the neck</h2>
-          <div className="heading-actions">
-            <CopyLinkButton state={shareState} />
-            <EffectsMenu playback={playback} />
-          </div>
+          <EffectsMenu playback={playback} />
         </div>
         <div className="pattern-controls" role="group" aria-label="Pattern and playback">
           <PatternControls

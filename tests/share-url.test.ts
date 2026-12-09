@@ -11,6 +11,7 @@ import {
 import { arpeggioPatterns, subdivisions } from '../src/domain';
 import { delayDivisions, guitarVoices } from '../src/services';
 import { MusicalKey } from '../src/theory';
+import { defaultTheme, themeOptions } from '../src/config/themes';
 
 const roundTrip = (state: ShareState) => parseShareState(shareQuery(state));
 
@@ -115,6 +116,22 @@ describe('share URL', () => {
     }
   });
 
+  it('shares the colour theme when it is not the default, and round-trips every theme', () => {
+    expect(defaultShareState.theme).toBe(defaultTheme);
+    expect(shareQuery({ ...defaultShareState, theme: 'light' })).toBe('theme=light');
+    for (const option of themeOptions) {
+      const state: ShareState = { ...defaultShareState, theme: option.value };
+      expect(roundTrip(state)).toEqual(state);
+    }
+  });
+
+  it('leaves the visitor’s own theme when a link has none, or a theme that does not exist', () => {
+    expect(parseShareState('', 'graphite').theme).toBe('graphite');
+    expect(parseShareState('?bpm=90', 'light').theme).toBe('light');
+    expect(parseShareState('?theme=neon', 'light').theme).toBe('light');
+    expect(parseShareState('?theme=dark', 'light').theme).toBe('dark');
+  });
+
   it('asks for playback with play=yes, and treats play=no as the default', () => {
     expect(shareQuery({ ...defaultShareState, play: true })).toBe('play=yes');
     expect(parseShareState('?play=yes').play).toBe(true);
@@ -170,6 +187,7 @@ describe('share URL', () => {
       'mix=-1',
       'delaytime=nope',
       'delay=maybe',
+      'theme=neon',
       'step=0',
       'step=9',
     ];

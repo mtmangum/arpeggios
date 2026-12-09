@@ -274,3 +274,47 @@ describe('ProgressionPlan inside an area of the neck', () => {
     expect(plan.movement).toBe(0);
   });
 });
+
+describe('what the plan says about one chord', () => {
+  it('says how far the hand moved to each chord, from the previous one, wrapping at the loop', () => {
+    everyProgression((progression, label) => {
+      const plan = ProgressionPlan.build(progression);
+      const count = plan.steps.length;
+      plan.steps.forEach((step, index) => {
+        const move = plan.handMove(index);
+        expect(move.from, label).toBe((index - 1 + count) % count);
+        expect(move.frets, label).toBe(
+          step.shape.window.start - plan.steps[move.from].shape.window.start,
+        );
+      });
+      // Going all the way round the loop brings the hand back to where it started.
+      const total = plan.steps.reduce((sum, _, index) => sum + plan.handMove(index).frets, 0);
+      expect(total, label).toBe(0);
+    });
+  });
+
+  it('pairs each guide tone with the chord it leaves and the chord it lands on', () => {
+    everyProgression((progression, label) => {
+      const plan = ProgressionPlan.build(progression);
+      const count = plan.steps.length;
+      plan.steps.forEach((_, index) => {
+        const outgoing = plan.outgoingGuide(index);
+        const incoming = plan.incomingGuide(index);
+        if (outgoing)
+          expect([label, outgoing.from, outgoing.to]).toEqual([label, index, (index + 1) % count]);
+        if (incoming) expect([label, incoming.to]).toEqual([label, index]);
+        expect(plan.outgoingGuide(index), label).toBe(plan.guideTones[index]);
+      });
+    });
+  });
+
+  it('has no guide tones at all for triads', () => {
+    for (const progression of Progression.forKey(new MusicalKey(0, 'major'), 'triads')) {
+      const plan = ProgressionPlan.build(progression);
+      plan.steps.forEach((_, index) => {
+        expect(plan.outgoingGuide(index)).toBeUndefined();
+        expect(plan.incomingGuide(index)).toBeUndefined();
+      });
+    }
+  });
+});

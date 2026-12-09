@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## [0.9.0] - 2026-12-09
+
+### Added
+
+- The colour theme is part of a share link (`theme=`). A link's theme applies to that visit only, without replacing the theme saved in the visitor's browser, and a link without one leaves the visitor's own.
+- A toggle on the tab and on the notation makes that card fill the whole row, with the other stepping aside, so a long pattern needs less scrolling. Press it again to bring both back. On narrow screens, where the cards already stack at full width, the toggle is hidden.
+
+- In progression view, the Selected chord card shows where the chord sits in the loop (a strip of the chords with this one marked), which box it is in and how far the hand moved from the previous chord's box, and the guide tones leading into and out of it. Its height stays the same as the progression plays.
+
+### Changed
+
+- The Copy link button moved to the top of the page, beside the colour theme, since the link covers every setting.
+
 ## [0.8.1] - 2026-12-09
 
 ### Changed

@@ -1,5 +1,6 @@
 import { arpeggioPatterns, defaultSpan, subdivisions, type Subdivision } from '../domain';
 import { MusicalKey, type Mode } from '../theory';
+import { defaultTheme, themeOptions, type ThemePreference } from './themes';
 import { defaultVoice, delayDivisions, guitarVoices, maxFeedback } from '../services';
 
 /**
@@ -29,6 +30,8 @@ export interface ShareState {
   subdivision: Subdivision;
   tempo: number;
   voiceId: string;
+  /** The colour theme. */
+  theme: ThemePreference;
   /**
    * Whether the link asks for playback (`play=yes`). Browsers only let audio start from a tap or
    * key press, so the page starts playing at the first one rather than on load.
@@ -56,6 +59,7 @@ export const defaultShareState: ShareState = {
   subdivision: 'eighth',
   tempo: 100,
   voiceId: defaultVoice.id,
+  theme: defaultTheme,
   play: false,
   delay: { enabled: false, division: 'dotted-8th', feedback: 0.4, mix: 0.35 },
 };
@@ -77,9 +81,13 @@ const round = (value: number) => String(Math.round(value * 100) / 100);
 
 /**
  * Reads a query string into a full state. Anything missing, misspelled or out of range falls back
- * to its default, so an old or hand-edited link never breaks the page.
+ * to its default, so an old or hand-edited link never breaks the page. A link without a theme
+ * leaves the visitor's own, which is `fallbackTheme`.
  */
-export function parseShareState(search: string): ShareState {
+export function parseShareState(
+  search: string,
+  fallbackTheme: ThemePreference = defaultTheme,
+): ShareState {
   const d = defaultShareState;
   const q = new URLSearchParams(search);
   const box = q.get('box');
@@ -111,6 +119,11 @@ export function parseShareState(search: string): ShareState {
         q.get('sound'),
         guitarVoices.map((voice) => voice.id),
       ) ?? d.voiceId,
+    theme:
+      oneOf(
+        q.get('theme'),
+        themeOptions.map((option) => option.value),
+      ) ?? fallbackTheme,
     play: q.get('play') === 'yes',
     delay: {
       enabled: q.get('delay') === 'yes',
@@ -152,6 +165,7 @@ export function shareQuery(state: ShareState): string {
   set('rhythm', state.subdivision, d.subdivision);
   set('bpm', state.tempo, d.tempo);
   set('sound', state.voiceId, d.voiceId);
+  set('theme', state.theme, d.theme);
   if (state.play) q.set('play', 'yes');
   // The delay's settings are kept while it is off, so switching it on in the link's page sounds
   // as it did for whoever shared it.

@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { themeOptions, type ThemePreference } from '../config/themes';
 import { Logo } from './Logo';
-import { useTheme } from '../hooks/useTheme';
+import type { useTheme } from '../hooks/useTheme';
 
 function swatchStyle(option: (typeof themeOptions)[number]) {
   return {
@@ -10,8 +10,17 @@ function swatchStyle(option: (typeof themeOptions)[number]) {
   };
 }
 
-export function AppHeader() {
-  const theme = useTheme();
+/**
+ * The title and, at the right, the page-wide controls: `actions` (such as copying a link to the
+ * page) and the colour theme, which the app owns so a link can carry it.
+ */
+export function AppHeader({
+  theme,
+  actions,
+}: {
+  theme: ReturnType<typeof useTheme>;
+  actions?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -53,43 +62,46 @@ export function AppHeader() {
           <h1>Guitar arpeggio reference</h1>
         </div>
       </a>
-      <div className="header-settings" ref={settingsRef}>
-        {current && (
-          <button
-            ref={triggerRef}
-            type="button"
-            className="theme-trigger"
-            aria-label={`Color theme: ${current.label}`}
-            aria-expanded={open}
-            aria-controls={popoverId}
-            onClick={() => setOpen((value) => !value)}
-            style={swatchStyle(current)}
-          />
-        )}
-        <div
-          id={popoverId}
-          className={`theme-setting${open ? ' is-open' : ''}`}
-          role="group"
-          aria-label="Color theme"
-        >
-          {themeOptions.map((option) => (
+      <div className="header-tools">
+        {actions}
+        <div className="header-settings" ref={settingsRef}>
+          {current && (
             <button
-              key={option.value}
+              ref={triggerRef}
               type="button"
-              className="theme-swatch"
-              aria-label={option.label}
-              aria-pressed={theme.preference === option.value}
-              onClick={() => choose(option.value)}
-              style={swatchStyle(option)}
-            >
-              <span className="theme-check" aria-hidden="true">
-                {theme.preference === option.value ? '✓' : ''}
-              </span>
-              <span className="theme-label" aria-hidden="true">
-                {option.label}
-              </span>
-            </button>
-          ))}
+              className="theme-trigger"
+              aria-label={`Color theme: ${current.label}`}
+              aria-expanded={open}
+              aria-controls={popoverId}
+              onClick={() => setOpen((value) => !value)}
+              style={swatchStyle(current)}
+            />
+          )}
+          <div
+            id={popoverId}
+            className={`theme-setting${open ? ' is-open' : ''}`}
+            role="group"
+            aria-label="Color theme"
+          >
+            {themeOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className="theme-swatch"
+                aria-label={option.label}
+                aria-pressed={theme.preference === option.value}
+                onClick={() => choose(option.value)}
+                style={swatchStyle(option)}
+              >
+                <span className="theme-check" aria-hidden="true">
+                  {theme.preference === option.value ? '✓' : ''}
+                </span>
+                <span className="theme-label" aria-hidden="true">
+                  {option.label}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </header>
