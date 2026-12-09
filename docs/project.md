@@ -81,7 +81,7 @@ Guitar only. Triads plus dominant, major, and minor sevenths. Four or five patte
 3. ~~**Pattern engine**~~ Done for ladder patterns (see above). Not yet: string-based patterns (Travis, p-i-m-a fingerpicking, sweep), and per-pattern rhythms with accents or rests.
 4. ~~**Audio and sequencer**~~ Done (see above). Not yet: click track, tempo changes while playing, and a quick-play of a single note by clicking the fretboard.
 5. **UI**: themes and the layout above (Vite and React are already set up).
-6. **Project setup**: ~~`git init`~~ (done; `main` is pushed to github.com/mtmangum/arpeggios), ~~CI and GitHub Pages~~ (done: `.github/workflows/deploy-pages.yml` checks, builds, and deploys to https://mtmangum.github.io/arpeggios/ on every push to `main`), and a CHANGELOG.
+6. **Project setup**: ~~`git init`~~ (done; `main` is pushed to github.com/mtmangum/arpeggios), ~~CI and GitHub Pages~~ (done: `.github/workflows/deploy-pages.yml` checks, builds, and deploys to https://mtmangum.github.io/arpeggios/ on every push to `main`), and ~~a CHANGELOG~~ (done: `CHANGELOG.md`, versions follow `package.json`).
 
 ## Relationship to Chord Atlas
 

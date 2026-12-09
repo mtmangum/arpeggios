@@ -44,7 +44,7 @@ Open the local URL printed by Vite, normally http://127.0.0.1:5173/.
 
 Focused React components render the header, key controls, chord palette, selected-chord card, fretboard, and pattern panel. `App.tsx` composes them. The instrument-independent theory module in `src/theory` models notes, chords, keys, and progressions; it is shared with Chord Atlas, and a test keeps it free of imports from outside itself. Guitar-specific domain classes in `src/domain` model the fretboard, arpeggio boxes, patterns, and timed sequences. Services own the audio: a pure pluck synthesizer, the Web Audio engine, and a cancellable sequencer. A React hook coordinates UI state with those services. Theme configuration is separate from the hook that saves the preference.
 
-See [the project guide](docs/project.md) for the architecture, decisions, extension points, and next steps.
+See [the project guide](docs/project.md) for the architecture, decisions, extension points, and next steps. Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
 ## Deployment
 
