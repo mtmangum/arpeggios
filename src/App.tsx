@@ -69,6 +69,9 @@ export default function App() {
       <PatternPanel shape={shape} playback={playback} />
       <footer className="site-footer">
         <span>Arpeggio Atlas · Guitar arpeggio reference</span>
+        <a href="https://github.com/mtmangum/arpeggios" target="_blank" rel="noreferrer">
+          Source on GitHub<span className="sr-only"> (opens in a new tab)</span>
+        </a>
       </footer>
     </main>
   );

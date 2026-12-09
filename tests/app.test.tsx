@@ -20,3 +20,12 @@ describe('brand', () => {
     expect(html).not.toContain('♮');
   });
 });
+
+describe('footer', () => {
+  it('links to the source repository, opening in a new tab', () => {
+    const html = renderToStaticMarkup(<App />);
+    expect(html).toContain(
+      '<a href="https://github.com/mtmangum/arpeggios" target="_blank" rel="noreferrer">Source on GitHub<span class="sr-only"> (opens in a new tab)</span></a>',
+    );
+  });
+});
