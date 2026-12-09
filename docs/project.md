@@ -6,7 +6,7 @@ Chord Atlas answers "what shapes does this chord have?" Arpeggio Atlas answers "
 
 ## Current state
 
-The theory layer exists, and Vite + React is set up (`npm run dev`) with the Chord Atlas shell ported over: `styles.css`, the six themes, `AppHeader`, `KeyControls`, and a chord palette with a triads/7ths toggle. A full-neck `FretboardView` draws the selected chord's tones colored by role, with an All plus six fret-range buttons (0–4 … 19–22) that highlight one arpeggio box and dim the rest. A pattern panel (pattern, rhythm, tempo) shows the resulting timed sequence as ASCII tab, with a Play/Stop button that plays it as a plucked string and lights each note as it sounds.
+The theory layer exists, and Vite + React is set up (`npm run dev`) with the Chord Atlas shell ported over: `styles.css`, the six themes, `AppHeader`, `KeyControls`, and a chord palette with a triads/7ths toggle. A full-neck `FretboardView` draws the selected chord's tones colored by role, with an All plus six fret-range buttons (0–4 … 19–22) that highlight one arpeggio box and dim the rest. A pattern panel (pattern, rhythm, tempo) shows the resulting timed sequence as ASCII tab, with a Play/Stop button that plays it as a plucked string and lights each note as it sounds. Playback carries on through changes: chord, key, mode, position, pattern, rhythm, tempo, and view all take effect on the next beat without stopping. A "Single chord / Progression" switch adds progression mode (see the Progression API).
 
 ```text
 src/theory/music.ts   Note, Chord, MusicalKey, Progression
@@ -48,7 +48,15 @@ tests/                Theory tests and the boundary test
 - `NoteAudio` (interface): `currentTime`, `prepare()`, `pluck(midi, time)`, `stop()`. `AudioEngine` implements it with Web Audio; tests use a fake.
 - `renderPluck(midi, sampleRate)`: Karplus-Strong samples, in tune within 8 cents from E2 to E6 (tested). `AudioEngine` renders each pitch once and reuses it.
 - `SequencePlayer(audio).play(sequence, bpm, { onNote, onError })` loops until `stop()`. Notes are handed to the audio clock about 150 ms ahead, so timing does not depend on page timers; timers only drive the highlight. A generation counter cancels stale async steps. Notes more than 100 ms late (a throttled tab) are dropped, not bunched up.
-- Changing chord, position, pattern, rhythm, or tempo stops playback instead of altering it midway.
+- `SequencePlayer.update(sequence, bpm)` swaps what is playing without stopping. The old sequence plays on until the next beat of the running grid; the new one starts exactly on it, so the pulse never breaks. A new sequence with no notes (a pattern that doesn't fit the box) plays as rests, and the highlight clears at the boundary. A no-op when stopped. `usePatternPlayback().update` skips calls whose sequence and tempo are already playing, so an unrelated re-render cannot restart the loop. `App` calls it from an effect whenever the sequence or tempo changes; a progression with no plan (a pattern that fits no box of some chord) ends playback.
+- Play works with every position shown (it uses the last box chosen, frets 1–4 at first).
+
+### Progression API
+
+- `ArpeggioSequence.build(shape, pattern, subdivision, beats?)`: with `beats`, the pattern repeats or truncates to fill exactly that many beats (a bar). `SequenceEvent.part` is the chord a note belongs to in a progression. `TimedSequence` is the interface the player needs (`events`, `totalBeats`, `durationSeconds`, `toTab`), so single chords and progressions play the same way.
+- `ProgressionPlan.build(progression, pattern, subdivision, beatsPerChord = 4)`: one bar per chord. A cyclic dynamic-programming search over every box (frets 1–19) in which the pattern fits, minimising how far the hand shifts plus half the pitch leap between one chord's last note and the next chord's first, including the last-to-first transition. Ties go to the lower neck, so the plan is deterministic. A test checks it against brute force. Throws when a pattern fits no box of some chord; `App` shows a message instead.
+- `plan.guideTones[i]`: the 7th of chord `i` and the 3rd of the next chord (wrapping), when they are within two semitones, using the closest pair of positions in the two boxes. In a ii–V–I that is Dm7's C falling to G7's B, and G7's F to Cmaj7's E. Triads have none.
+- UI: the progression panel (progression select, a button per chord with its box, the guide-tone list) replaces the chord palette. The neck follows the sounding chord and rings the guide tones. Cards keep their equal height.
 
 ### Theory API
 
@@ -66,7 +74,7 @@ Where Chord Atlas shows a chord as a static four-fret box, this app shows a line
 - **Notes light up as they sound** during playback.
 - **Pattern engine.** A pattern is data: chord-tone indices, string assignment, and rhythm. Candidates: ascending, descending, up-down, broken patterns such as 1-5-3-5, Travis and p-i-m-a fingerpicking, three-notes-per-string, sweep. Subdivision (8ths, triplets, 16ths) is a second control.
 - **Layout** follows Chord Atlas: key, mode, and chord type; the diatonic chord palette; the fretboard; the pattern and tempo panel with a Play/Stop toggle per row; an inspector with ASCII tab and the note list.
-- **Progression mode.** Reuse the idea behind Chord Atlas's `GuitarVoicing.forProgression`: a dynamic-programming search for a low-movement path across the whole loop, including the last-to-first transition, now choosing which arpeggio shape to use on each chord so the lines connect. Highlighting the 3rd-to-7th resolution in a ii–V–I is the headline teaching feature.
+- **Progression mode** (built; see the Progression API). Reuse the idea behind Chord Atlas's `GuitarVoicing.forProgression`: a dynamic-programming search for a low-movement path across the whole loop, including the last-to-first transition, now choosing which arpeggio shape to use on each chord so the lines connect. Highlighting the 3rd-to-7th resolution in a ii–V–I is the headline teaching feature.
 - **Audio.** Chord Atlas's triangle-oscillator strum is wrong for single ringing notes. Use a plucked-string sound (Karplus-Strong or similar) behind an interface like Chord Atlas's `ChordAudio`, with a cancellable sequencer like `ProgressionPlayer` (generation counter to prevent stale async steps).
 - **Later (v2):** click track, speed trainer that raises BPM each loop, quiz mode ("name this arpeggio"), other instruments.
 
@@ -79,7 +87,7 @@ Guitar only. Triads plus dominant, major, and minor sevenths. Four or five patte
 1. ~~**Fretboard model**~~ Done: `Fretboard` (standard tuning, 22 frets, configurable) maps a `Chord` to every `FretNote` on the neck, each with string (0 = low E), fret, MIDI, spelled note, and role (R/3/5/7), sorted low to high. Drawn by `FretboardView` (all positions shown; the position window comes with step 2).
 2. ~~**Arpeggio shapes**~~ Done: one box per chord and position, positions tiling the whole neck (see above). Not yet: three-notes-per-string and sweep shapes, and choosing shapes across a progression (step 3 onward).
 3. ~~**Pattern engine**~~ Done for ladder patterns (see above). Not yet: string-based patterns (Travis, p-i-m-a fingerpicking, sweep), and per-pattern rhythms with accents or rests.
-4. ~~**Audio and sequencer**~~ Done (see above). Not yet: click track, tempo changes while playing, and a quick-play of a single note by clicking the fretboard.
+4. ~~**Audio and sequencer**~~ Done (see above), including live changes while playing. Not yet: click track and a quick-play of a single note by clicking the fretboard.
 5. **UI**: themes and the layout above (Vite and React are already set up).
 6. **Project setup**: ~~`git init`~~ (done; `main` is pushed to github.com/mtmangum/arpeggios), ~~CI and GitHub Pages~~ (done: `.github/workflows/deploy-pages.yml` checks, builds, and deploys to https://mtmangum.github.io/arpeggios/ on every push to `main`), and ~~a CHANGELOG~~ (done: `CHANGELOG.md`, versions follow `package.json`).
 

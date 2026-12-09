@@ -49,6 +49,7 @@ export function FretboardView({
   chord,
   shape,
   active,
+  marked = [],
   onSelectPosition,
   fretboard = new Fretboard(),
 }: {
@@ -57,6 +58,8 @@ export function FretboardView({
   shape?: ArpeggioShape;
   /** The note sounding now, drawn lit. */
   active?: { string: number; fret: number } | null;
+  /** Notes to ring, such as the 7th and 3rd of a guide-tone resolution. */
+  marked?: readonly { string: number; fret: number }[];
   /**
    * When given, the neck itself is clickable: pointing at a fret previews a window starting
    * there, and clicking chooses it. Keyboard users have the position buttons instead.
@@ -213,6 +216,14 @@ export function FretboardView({
                   : undefined
             }
           >
+            {marked.some((mark) => mark.string === string && mark.fret === fret) && (
+              <circle
+                className="mark"
+                cx={noteX(fret, fretCount)}
+                cy={stringY(string, stringCount)}
+                r={geometry.dotRadius + 4}
+              />
+            )}
             <circle
               className={roleClass[tone.role]}
               cx={noteX(fret, fretCount)}

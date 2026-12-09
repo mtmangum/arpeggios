@@ -180,3 +180,151 @@ describe('SequencePlayer', () => {
     expect(audio.prepare).not.toHaveBeenCalled();
   });
 });
+
+describe('SequencePlayer.update: changing what plays without stopping', () => {
+  const other = ArpeggioSequence.build(
+    ArpeggioShape.forChord(new Chord(new Note('D'), 'minor', 'ii'), 5),
+    arpeggioPatterns[0],
+    'eighth',
+  );
+  const start = 1000; // seconds on the fake audio clock
+  const origin = start + leadIn;
+
+  async function playing(overrides: Overrides = {}) {
+    vi.useFakeTimers({ now: start * 1000 });
+    const audio = fakeAudio(overrides);
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(600); // notes at origin, +0.25, +0.5 are out; the next is +0.75
+    return { audio, player, h };
+  }
+  const plucks = (audio: ReturnType<typeof fakeAudio>) =>
+    audio.pluck.mock.calls.map(([midi, time]) => ({ midi, time }));
+
+  it('hands over on the next beat: the old line finishes its beat, the new one starts exactly on the next', async () => {
+    const { audio, player } = await playing();
+    const before = audio.pluck.mock.calls.length;
+    player.update(other, bpm);
+    await vi.advanceTimersByTimeAsync(1500);
+    const after = plucks(audio).slice(before);
+    // The old sequence keeps its place until the beat at origin + 1.0, then the new one begins.
+    expect(after[0]).toEqual({
+      midi: sequence.events[3].note.midi,
+      time: expect.closeTo(origin + 0.75, 3),
+    });
+    expect(after[1].midi).toBe(other.events[0].note.midi);
+    expect(after[1].time).toBeCloseTo(origin + 1.0, 3);
+    after.slice(1, 6).forEach((note, i) => {
+      expect(note.midi).toBe(other.events[i].note.midi);
+      expect(note.time).toBeCloseTo(origin + 1.0 + i * 0.25, 3);
+    });
+    player.stop();
+  });
+
+  it('never stops or silences the audio to make a change', async () => {
+    const { audio, player } = await playing();
+    audio.stop.mockClear();
+    player.update(other, bpm);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(audio.stop).not.toHaveBeenCalled();
+    expect(player.playing).toBe(true);
+    player.stop();
+  });
+
+  it('changes tempo on the beat, keeping the notes steady either side', async () => {
+    const { audio, player } = await playing();
+    const before = audio.pluck.mock.calls.length;
+    player.update(sequence, 60); // twice as slow: 8th notes are half a second apart
+    await vi.advanceTimersByTimeAsync(2500);
+    const after = plucks(audio).slice(before);
+    const boundary = origin + 1.0;
+    expect(after[0].time).toBeCloseTo(origin + 0.75, 3);
+    const fromBoundary = after.filter((note) => note.time >= boundary - 1e-6);
+    expect(fromBoundary[0].time).toBeCloseTo(boundary, 3);
+    fromBoundary
+      .slice(0, 4)
+      .forEach((note, i) => expect(note.time).toBeCloseTo(boundary + i * 0.5, 3));
+    player.stop();
+  });
+
+  it('uses the latest change if several arrive before the beat', async () => {
+    const { audio, player } = await playing();
+    const before = audio.pluck.mock.calls.length;
+    player.update(other, bpm);
+    player.update(sequence, bpm);
+    await vi.advanceTimersByTimeAsync(1500);
+    const midis = plucks(audio)
+      .slice(before)
+      .map((note) => note.midi);
+    expect(midis).not.toContain(other.events[0].note.midi);
+    player.stop();
+  });
+
+  it('lights the new notes as they sound', async () => {
+    const { player, h } = await playing();
+    player.update(other, bpm);
+    await vi.advanceTimersByTimeAsync(1100);
+    const lit = h.onNote.mock.calls.map(([event]) => event).filter(Boolean);
+    expect(lit.some((event) => other.events.includes(event))).toBe(true);
+    player.stop();
+  });
+
+  it('plays rests for a sequence with no notes, then picks up again on the beat', async () => {
+    const { audio, player, h } = await playing();
+    const empty = ArpeggioSequence.build(
+      ArpeggioShape.forChord(new Chord(new Note('C'), 'major', 'I'), 13),
+      arpeggioPatterns.find((p) => p.id === 'broken-1-5-3-5'),
+    );
+    expect(empty.events).toHaveLength(0);
+    player.update(empty, bpm);
+    await vi.advanceTimersByTimeAsync(2000);
+    const during = audio.pluck.mock.calls.length;
+    expect(plucks(audio).every((note) => note.time < origin + 1.0 + 1e-6)).toBe(true);
+    expect(h.onNote).toHaveBeenLastCalledWith(null);
+    expect(player.playing).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(audio.pluck.mock.calls.length).toBe(during); // still silent
+
+    const now = audio.currentTime;
+    player.update(other, bpm);
+    await vi.advanceTimersByTimeAsync(1500);
+    const resumed = plucks(audio).slice(during);
+    expect(resumed[0].midi).toBe(other.events[0].note.midi);
+    expect(resumed[0].time).toBeGreaterThanOrEqual(now);
+    // Back on the grid of beats counted from where the rests began.
+    expect(((resumed[0].time - (origin + 1.0)) / 0.5) % 1).toBeCloseTo(0, 3);
+    player.stop();
+  });
+
+  it('ignores updates when nothing is playing, and after stopping', async () => {
+    vi.useFakeTimers({ now: start * 1000 });
+    const audio = fakeAudio();
+    const player = new SequencePlayer(audio);
+    player.update(other, bpm);
+    expect(player.playing).toBe(false);
+    await player.play(sequence, bpm, handlers());
+    player.stop();
+    player.update(other, bpm);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(audio.pluck).not.toHaveBeenCalledWith(other.events[0].note.midi, expect.anything());
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects a non-positive tempo in an update, leaving playback running', async () => {
+    const { player } = await playing();
+    expect(() => player.update(other, 0)).toThrow('Tempo must be positive');
+    expect(player.playing).toBe(true);
+    player.stop();
+  });
+
+  it('leaves nothing running after stop, even with a change waiting', async () => {
+    const { audio, player } = await playing();
+    player.update(other, bpm);
+    player.stop();
+    const count = audio.pluck.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(audio.pluck.mock.calls.length).toBe(count);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

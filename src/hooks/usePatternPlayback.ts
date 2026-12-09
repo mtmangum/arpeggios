@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { ArpeggioSequence, SequenceEvent } from '../domain';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SequenceEvent, TimedSequence } from '../domain';
 import { AudioEngine, SequencePlayer } from '../services';
 
 export const audioError =
@@ -10,7 +10,12 @@ export interface PatternPlayback {
   /** The note sounding now, for highlighting. */
   active: SequenceEvent | null;
   error: string;
-  play: (sequence: ArpeggioSequence, bpm: number) => void;
+  play: (sequence: TimedSequence, bpm: number) => void;
+  /**
+   * Swaps what is playing without stopping: the change takes hold on the next beat and the loop
+   * carries on. Does nothing when stopped, or when the sequence and tempo are already playing.
+   */
+  update: (sequence: TimedSequence, bpm: number) => void;
   stop: () => void;
 }
 
@@ -20,17 +25,21 @@ export function usePatternPlayback(): PatternPlayback {
   const [playing, setPlaying] = useState(false);
   const [active, setActive] = useState<SequenceEvent | null>(null);
   const [error, setError] = useState('');
+  /** What the player was last given, so an unchanged render does not restart the loop. */
+  const current = useRef<{ sequence: TimedSequence; bpm: number } | null>(null);
 
   const stop = useCallback(() => {
     player.stop();
+    current.current = null;
     setPlaying(false);
     setActive(null);
   }, [player]);
 
   const play = useCallback(
-    (sequence: ArpeggioSequence, bpm: number) => {
+    (sequence: TimedSequence, bpm: number) => {
       const fail = (error: unknown) => {
         player.stop();
+        current.current = null;
         setPlaying(false);
         setActive(null);
         const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
@@ -38,11 +47,22 @@ export function usePatternPlayback(): PatternPlayback {
       };
       setError('');
       setPlaying(true);
+      current.current = { sequence, bpm };
       player.play(sequence, bpm, { onNote: setActive, onError: fail }).catch(fail);
     },
     [player],
   );
 
+  const update = useCallback(
+    (sequence: TimedSequence, bpm: number) => {
+      const playingNow = current.current;
+      if (!playingNow || (playingNow.sequence === sequence && playingNow.bpm === bpm)) return;
+      current.current = { sequence, bpm };
+      player.update(sequence, bpm);
+    },
+    [player],
+  );
+
   useEffect(() => () => player.stop(), [player]);
-  return { playing, active, error, play, stop };
+  return { playing, active, error, play, update, stop };
 }

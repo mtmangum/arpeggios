@@ -1197,3 +1197,42 @@ h2 {
   stroke-dasharray: 5 4;
   stroke-opacity: 0.55;
 }
+
+/* Progression mode */
+.progression-select {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.progression-select select {
+  width: 100%;
+}
+.progression-chords {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+.progression-chords .chord.is-sounding {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.guide-list {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.guide-list li {
+  display: grid;
+  gap: 1px;
+}
+.guide-list span {
+  color: var(--muted);
+}
+.fretboard .mark {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-dasharray: 3 3;
+}

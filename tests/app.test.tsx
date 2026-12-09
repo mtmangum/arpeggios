@@ -6,8 +6,9 @@ describe('App', () => {
   it('always renders the fretboard summary line, so switching positions cannot shift the layout', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('shape-summary');
-    expect(html).toContain('Every position of this chord.');
-    expect(html).toContain('Click a fret to start a box there');
+    expect(html).toContain('Every position shown');
+    expect(html).toContain('Play uses frets 1–4');
+    expect(html).toContain('click a fret to start a box');
   });
 });
 

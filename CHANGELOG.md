@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [0.2.0] - 2026-12-08
+
+### Added
+
+- Progression mode: a "Single chord / Progression" switch, a progression picker for the key, and one bar of the pattern per chord. A cyclic dynamic-programming search chooses the arpeggio box for each chord so the hand moves as little as possible, including from the last chord back to the first.
+- Guide tones: the 7th-to-3rd resolution between chords (for example Dm7's C falling to G7's B in a ii–V–I) is listed and ringed on the fretboard, which follows the chord that is sounding.
+- Play works while every position is shown, using the last box chosen.
+
+### Changed
+
+- Playback no longer stops when something changes. The chord, key, mode, extension, position, pattern, rhythm, tempo, and view can all be changed while it plays; the new line takes over on the next beat and the pulse never breaks. A pattern that doesn't fit the chosen box plays as rests until you change it.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../src/App';
+
+const audio = vi.hoisted(() => ({
+  plucks: [] as { midi: number; time: number }[],
+  stops: 0,
+}));
+
+vi.mock('../src/services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services')>();
+  class FakeAudio {
+    get currentTime() {
+      return Date.now() / 1000;
+    }
+    prepare() {
+      return Promise.resolve();
+    }
+    pluck(midi: number, time: number) {
+      audio.plucks.push({ midi, time });
+    }
+    stop() {
+      audio.stops++;
+    }
+  }
+  return { ...actual, AudioEngine: FakeAudio };
+});
+
+beforeEach(() => {
+  audio.plucks = [];
+  audio.stops = 0;
+  vi.useFakeTimers({ now: 1_000_000 });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const button = (name: string) => screen.getByRole('button', { name });
+const playButton = () => document.querySelector<HTMLButtonElement>('.play-button')!;
+const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+const tempo = () => screen.getByRole('spinbutton', { name: 'Tempo' });
+const pitchClasses = (since: number) =>
+  new Set(audio.plucks.filter((p) => p.time > since).map((p) => p.midi % 12));
+const now = () => Date.now() / 1000;
+
+/** Starting a run always clears the audio first, so only stops after this point count. */
+let stopsAtStart = 0;
+const stopsSinceStart = () => audio.stops - stopsAtStart;
+
+async function start() {
+  render(<App />);
+  fireEvent.click(playButton());
+  await wait(100);
+  expect(playButton().textContent).toBe('Stop');
+  stopsAtStart = audio.stops;
+}
+
+describe('playing through changes', () => {
+  it('plays straight away with every position shown, using the first box', async () => {
+    await start();
+    await wait(3000);
+    expect(audio.plucks.length).toBeGreaterThan(8);
+    // C major in the box at the nut: only C, E and G.
+    expect(pitchClasses(0)).toEqual(new Set([0, 4, 7]));
+  });
+
+  it('keeps playing, on the beat, when the chord changes', async () => {
+    await start();
+    await wait(1000);
+    fireEvent.click(screen.getAllByRole('button', { name: /^ii/ })[0]);
+    const changed = now();
+    await wait(2500);
+    expect(playButton().textContent).toBe('Stop');
+    expect(stopsSinceStart()).toBe(0);
+    // D minor: D, F and A. Allow the beat the change waits for, then it is all the new chord.
+    expect(pitchClasses(changed + 1)).toEqual(new Set([2, 5, 9]));
+  });
+
+  it('keeps playing when the pattern, rhythm, tempo, position, key, mode, and extension change', async () => {
+    await start();
+    const changes: (() => void)[] = [
+      () => fireEvent.change(select('Pattern'), { target: { value: 'descending' } }),
+      () => fireEvent.change(select('Rhythm'), { target: { value: 'triplet' } }),
+      () => fireEvent.change(tempo(), { target: { value: '140' } }),
+      () => fireEvent.click(button('Frets 5–8')),
+      () => fireEvent.click(button('7ths')),
+      () => fireEvent.click(button('G')),
+      () => fireEvent.click(button('Natural minor')),
+      () => fireEvent.click(button('All')),
+    ];
+    for (const change of changes) {
+      change();
+      await wait(1500);
+      expect(playButton().textContent).toBe('Stop');
+      expect(stopsSinceStart()).toBe(0);
+    }
+    const before = audio.plucks.length;
+    await wait(2000);
+    expect(audio.plucks.length).toBeGreaterThan(before);
+    // The G key in natural minor is its relative minor, E minor; its i7 is Em7: E, G, B, D.
+    expect(pitchClasses(now() - 1.5)).toEqual(new Set([4, 7, 11, 2]));
+  });
+
+  it('does not restart the loop when nothing has changed', async () => {
+    await start();
+    await wait(3000);
+    const times = audio.plucks.map((p) => p.time);
+    const gaps = times.slice(1).map((time, i) => +(time - times[i]).toFixed(3));
+    // Eighth notes at 100 bpm: every gap is the same 0.3 s, with no hiccup.
+    expect(new Set(gaps)).toEqual(new Set([0.3]));
+  });
+
+  it('stops only when Stop is pressed', async () => {
+    await start();
+    fireEvent.click(playButton());
+    expect(playButton().textContent).toBe('Play');
+    expect(stopsSinceStart()).toBeGreaterThan(0);
+    const count = audio.plucks.length;
+    await wait(2000);
+    expect(audio.plucks.length).toBe(count);
+  });
+});
+
+describe('progression mode', () => {
+  const progressionTab = () => button('Progression');
+
+  it('plays the whole progression and follows the sounding chord on the neck', async () => {
+    render(<App />);
+    fireEvent.click(progressionTab());
+    fireEvent.click(button('7ths'));
+    fireEvent.change(select('Progression'), { target: { value: '1' } });
+    const chords = [...document.querySelectorAll('.progression-chords .chord strong')].map(
+      (el) => el.textContent,
+    );
+    expect(chords.length).toBeGreaterThanOrEqual(3);
+    fireEvent.click(playButton());
+    await wait(100);
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      await wait(250);
+      seen.add(document.querySelector('.progression-chords .is-sounding strong')!.textContent!);
+      // The neck shows the chord that is sounding.
+      expect(document.querySelector('#fretboard-title')!.textContent).toContain(
+        document.querySelector('.progression-chords .is-sounding strong')!.textContent!,
+      );
+    }
+    expect([...seen].sort()).toEqual([...new Set(chords)].sort());
+  });
+
+  it('keeps playing across switching progression, view, and key', async () => {
+    render(<App />);
+    fireEvent.click(playButton());
+    await wait(100);
+    stopsAtStart = audio.stops;
+    for (const change of [
+      () => fireEvent.click(progressionTab()),
+      () => fireEvent.change(select('Progression'), { target: { value: '2' } }),
+      () => fireEvent.click(button('A')),
+      () => fireEvent.click(button('Single chord')),
+    ]) {
+      change();
+      await wait(1500);
+      expect(playButton().textContent).toBe('Stop');
+      expect(stopsSinceStart()).toBe(0);
+    }
+  });
+
+  it('shows the 7th-to-3rd resolution of a ii–V–I and rings those notes', () => {
+    render(<App />);
+    fireEvent.click(progressionTab());
+    fireEvent.click(button('7ths'));
+    const options = [...select('Progression').options];
+    const index = options.findIndex((option) => /^ii7 – V7 – Imaj7/.test(option.text));
+    expect(index).toBeGreaterThanOrEqual(0);
+    fireEvent.change(select('Progression'), { target: { value: String(index) } });
+    const text = document.querySelector('.guide-list')!.textContent!;
+    expect(text).toContain('Dm7 → G7');
+    expect(text).toContain('the 7th (C) falls a half step to the 3rd (B)');
+    expect(text).toContain('G7 → Cmaj7');
+    expect(document.querySelectorAll('.fretboard .mark').length).toBeGreaterThan(0);
+  });
+});

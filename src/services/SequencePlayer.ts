@@ -1,4 +1,4 @@
-import type { ArpeggioSequence, SequenceEvent } from '../domain';
+import type { SequenceEvent, TimedSequence } from '../domain';
 import type { NoteAudio } from './NoteAudio';
 
 export interface PlaybackHandlers {
@@ -21,11 +21,29 @@ export interface PlayerTiming {
  * clock, so their timing does not depend on how promptly the page's timers fire. Those timers
  * only drive the on-screen highlight. A generation counter stops stale async steps and timers
  * from a cancelled or replaced run, as in Chord Atlas's `ProgressionPlayer`.
+ *
+ * While it plays, `update` swaps in a different sequence or tempo without stopping: notes
+ * already scheduled keep sounding, the old sequence carries on to the next beat, and the new one
+ * starts exactly on that beat, so the rhythm never breaks.
  */
+interface Run {
+  generation: number;
+  sequence: TimedSequence;
+  bpm: number;
+  /** Audio-clock time the current sequence began; the beat grid counts from here. */
+  segmentStart: number;
+  loop: number;
+  /** Index of the next note of the current sequence still to be scheduled. */
+  index: number;
+  pending?: { sequence: TimedSequence; bpm: number; boundary: number };
+  handlers: PlaybackHandlers;
+}
+
 export class SequencePlayer {
   private generation = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private highlights = new Set<ReturnType<typeof setTimeout>>();
+  private run?: Run;
   private readonly lookahead: number;
   private readonly interval: number;
   private readonly leadIn: number;
@@ -39,19 +57,23 @@ export class SequencePlayer {
     this.leadIn = leadIn;
   }
 
+  get playing(): boolean {
+    return this.run !== undefined;
+  }
+
   stop(): void {
     this.generation++;
+    this.run = undefined;
     clearTimeout(this.timer);
     for (const timer of this.highlights) clearTimeout(timer);
     this.highlights.clear();
     this.audio.stop();
   }
 
-  async play(sequence: ArpeggioSequence, bpm: number, handlers: PlaybackHandlers): Promise<void> {
+  async play(sequence: TimedSequence, bpm: number, handlers: PlaybackHandlers): Promise<void> {
     this.stop();
-    if (!Number.isFinite(bpm) || bpm <= 0) throw new Error('Tempo must be positive');
-    const { events } = sequence;
-    if (events.length === 0) {
+    SequencePlayer.checkTempo(bpm);
+    if (sequence.events.length === 0) {
       handlers.onNote(null);
       return;
     }
@@ -69,42 +91,110 @@ export class SequencePlayer {
       return;
     }
     if (generation !== this.generation) return;
-
-    const origin = this.audio.currentTime + this.leadIn;
-    const loopSeconds = sequence.durationSeconds(bpm);
-    let loop = 0;
-    let index = 0;
-    const schedule = () => {
-      if (generation !== this.generation) return;
-      try {
-        const now = this.audio.currentTime;
-        for (;;) {
-          const event = events[index];
-          const time = origin + loop * loopSeconds + event.startSeconds(bpm);
-          if (time > now + this.lookahead) break;
-          index++;
-          if (index === events.length) {
-            index = 0;
-            loop++;
-          }
-          // A note more than a moment late (a throttled background tab) is dropped, not bunched up.
-          if (time < now - 0.1) continue;
-          this.audio.pluck(event.note.midi, Math.max(time, now));
-          const timer = setTimeout(
-            () => {
-              this.highlights.delete(timer);
-              if (generation === this.generation) handlers.onNote(event);
-            },
-            Math.max(0, (time - now) * 1000),
-          );
-          this.highlights.add(timer);
-        }
-      } catch (error) {
-        fail(error);
-        return;
-      }
-      this.timer = setTimeout(schedule, this.interval);
+    this.run = {
+      generation,
+      sequence,
+      bpm,
+      segmentStart: this.audio.currentTime + this.leadIn,
+      loop: 0,
+      index: 0,
+      handlers,
     };
-    schedule();
+    this.schedule(fail);
+  }
+
+  /**
+   * Changes what is playing without stopping. The change takes effect on the next beat of the
+   * running grid. A sequence with no notes plays as rests, and playing resumes on the next update.
+   * Does nothing if nothing is playing.
+   */
+  update(sequence: TimedSequence, bpm: number): void {
+    const run = this.run;
+    if (!run) return;
+    SequencePlayer.checkTempo(bpm);
+    run.pending = { sequence, bpm, boundary: this.nextBeat(run) };
+  }
+
+  private static checkTempo(bpm: number): void {
+    if (!Number.isFinite(bpm) || bpm <= 0) throw new Error('Tempo must be positive');
+  }
+
+  /** The first beat of the running grid at or after the next note still to be scheduled. */
+  private nextBeat(run: Run): number {
+    const now = this.audio.currentTime;
+    const { events } = run.sequence;
+    const nextNote = events.length
+      ? run.segmentStart +
+        run.loop * run.sequence.durationSeconds(run.bpm) +
+        events[run.index].startSeconds(run.bpm)
+      : now;
+    const beat = 60 / run.bpm;
+    const beats = Math.max(
+      0,
+      Math.ceil((Math.max(nextNote, now) - run.segmentStart - 1e-6) / beat),
+    );
+    return run.segmentStart + beats * beat;
+  }
+
+  private schedule(fail: (error: unknown) => void): void {
+    const run = this.run;
+    if (!run || run.generation !== this.generation) return;
+    try {
+      const now = this.audio.currentTime;
+      for (;;) {
+        const { events } = run.sequence;
+        const time = events.length
+          ? run.segmentStart +
+            run.loop * run.sequence.durationSeconds(run.bpm) +
+            events[run.index].startSeconds(run.bpm)
+          : (run.pending?.boundary ?? Infinity);
+        // Once the old sequence has nothing left before the boundary, the new one takes over.
+        if (run.pending && time >= run.pending.boundary) {
+          const { sequence, bpm, boundary } = run.pending;
+          run.sequence = sequence;
+          run.bpm = bpm;
+          run.segmentStart = boundary;
+          run.loop = 0;
+          run.index = 0;
+          run.pending = undefined;
+          if (sequence.events.length === 0) {
+            // Clear the lit note when the rests begin, not before the last real note has lit.
+            const { generation, handlers } = run;
+            const timer = setTimeout(
+              () => {
+                this.highlights.delete(timer);
+                if (generation === this.generation) handlers.onNote(null);
+              },
+              Math.max(0, (boundary - now) * 1000),
+            );
+            this.highlights.add(timer);
+          }
+          continue;
+        }
+        if (time > now + this.lookahead) break;
+        const event = events[run.index];
+        run.index++;
+        if (run.index === events.length) {
+          run.index = 0;
+          run.loop++;
+        }
+        // A note more than a moment late (a throttled background tab) is dropped, not bunched up.
+        if (time < now - 0.1) continue;
+        this.audio.pluck(event.note.midi, Math.max(time, now));
+        const { generation, handlers } = run;
+        const timer = setTimeout(
+          () => {
+            this.highlights.delete(timer);
+            if (generation === this.generation) handlers.onNote(event);
+          },
+          Math.max(0, (time - now) * 1000),
+        );
+        this.highlights.add(timer);
+      }
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    this.timer = setTimeout(() => this.schedule(fail), this.interval);
   }
 }

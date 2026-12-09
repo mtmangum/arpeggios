@@ -9,13 +9,17 @@ import type { ChordRole, FretNote } from './Fretboard';
 
 const roleOrder: readonly ChordRole[] = ['R', '3', '5', '7'];
 
-/** One note of the sequence, placed in time. Beats count from the start of the loop. */
+/**
+ * One note of the sequence, placed in time. Beats count from the start of the loop. `part` says
+ * which chord of a progression the note belongs to (always 0 for a single chord).
+ */
 export class SequenceEvent {
   constructor(
     readonly index: number,
     readonly note: FretNote,
     readonly startBeat: number,
     readonly durationBeats: number,
+    readonly part = 0,
   ) {}
   startSeconds(bpm: number): number {
     return (this.startBeat * 60) / bpm;
@@ -25,8 +29,37 @@ export class SequenceEvent {
   }
 }
 
+/** Anything the player can loop: timed notes, a length, and a tab to show. */
+export interface TimedSequence {
+  readonly events: readonly SequenceEvent[];
+  readonly totalBeats: number;
+  durationSeconds(bpm: number): number;
+  toTab(labels?: readonly string[]): string;
+}
+
+/**
+ * ASCII tab, one column per note, string 0 at the bottom. `labels` name the strings from lowest
+ * to highest. A bar line is drawn before each event index in `barStarts`.
+ */
+export function renderTab(
+  events: readonly SequenceEvent[],
+  labels: readonly string[] = ['E', 'A', 'D', 'G', 'B', 'e'],
+  barStarts: ReadonlySet<number> = new Set(),
+): string {
+  return labels
+    .map((label, string) => {
+      const cells = events.map(({ note }, index) => {
+        const cell = note.string === string ? String(note.fret).padStart(3, '-') : '---';
+        return barStarts.has(index) && index > 0 ? `-|${cell}` : cell;
+      });
+      return `${label}|${cells.join('')}-|`;
+    })
+    .reverse()
+    .join('\n');
+}
+
 /** A pattern played over one arpeggio box: a timed list of notes that loops. */
-export class ArpeggioSequence {
+export class ArpeggioSequence implements TimedSequence {
   private constructor(
     readonly shape: ArpeggioShape,
     readonly pattern: ArpeggioPattern,
@@ -34,16 +67,29 @@ export class ArpeggioSequence {
     readonly events: readonly SequenceEvent[],
   ) {}
 
+  /**
+   * With `beats`, the run repeats (or is cut short) to fill exactly that many beats, so a bar
+   * of a progression is always the same length however many notes the box has.
+   */
   static build(
     shape: ArpeggioShape,
     pattern: ArpeggioPattern = arpeggioPatterns[0],
     subdivision: Subdivision = 'eighth',
+    beats?: number,
   ): ArpeggioSequence {
     const option = subdivisions.find((candidate) => candidate.value === subdivision);
     if (!option) throw new Error(`Invalid subdivision: ${subdivision}`);
     const run = ArpeggioSequence.run(shape, pattern);
-    const events = run.map(
-      (note, index) => new SequenceEvent(index, note, index / option.perBeat, 1 / option.perBeat),
+    const count = beats === undefined || run.length === 0 ? run.length : beats * option.perBeat;
+    const events = Array.from(
+      { length: count },
+      (_, index) =>
+        new SequenceEvent(
+          index,
+          run[index % run.length],
+          index / option.perBeat,
+          1 / option.perBeat,
+        ),
     );
     return new ArpeggioSequence(shape, pattern, subdivision, events);
   }
@@ -88,19 +134,7 @@ export class ArpeggioSequence {
     return (this.totalBeats * 60) / bpm;
   }
 
-  /**
-   * ASCII tab, one column per note. `labels` name the strings from lowest to highest; the
-   * default suits standard tuning.
-   */
-  toTab(labels: readonly string[] = ['E', 'A', 'D', 'G', 'B', 'e']): string {
-    return labels
-      .map((label, string) => {
-        const cells = this.events.map(({ note }) =>
-          note.string === string ? String(note.fret).padStart(3, '-') : '---',
-        );
-        return `${label}|${cells.join('')}-|`;
-      })
-      .reverse()
-      .join('\n');
+  toTab(labels?: readonly string[]): string {
+    return renderTab(this.events, labels);
   }
 }
