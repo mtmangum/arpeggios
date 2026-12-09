@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.3] - 2026-12-08
+
+### Changed
+
+- Switching the delay off now winds it down instead of cutting it: the delay closes over about four echoes (0.4 to 2 seconds), so the next few notes still echo a little quieter each time, and the echoes already out keep repeating and fade away.
+
+### Fixed
+
+- On phones the Major / Natural minor switch wrapped onto a line of its own. The two switches now share a line down to about 360 px wide, with the button reading "Minor" on narrow screens (screen readers still hear "Natural minor"). Between 441 and 1000 px they also share a line whenever they fit.
+
 ## [0.5.2] - 2026-12-08
 
 ### Fixed

@@ -316,6 +316,9 @@ main {
   border-color: transparent;
   background: transparent;
 }
+.label-short {
+  display: none;
+}
 .mode-switch button[aria-pressed='true'] {
   background: var(--panel);
   box-shadow: 0 1px 4px #1c382115;
@@ -651,6 +654,15 @@ h2 {
   }
 }
 @media (max-width: 1000px) {
+  /* The view and scale switches share a line whenever they fit; the keys take their own. */
+  .key-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .key-panel .keys {
+    flex: 1 0 100%;
+  }
   main {
     padding-inline: 16px;
   }
@@ -723,6 +735,18 @@ h2 {
 @media (max-width: 440px) {
   .key-panel {
     padding-inline: 10px;
+    gap: 8px;
+  }
+  /* Tighter, and "Minor" for "Natural minor", so both switches fit on one line at phone widths. */
+  .key-panel .mode-switch button {
+    padding-inline: 6px;
+    font-size: 12.5px;
+  }
+  .label-long {
+    display: none;
+  }
+  .label-short {
+    display: inline;
   }
   .tempo {
     font-size: 12px;

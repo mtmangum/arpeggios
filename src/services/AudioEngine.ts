@@ -21,6 +21,13 @@ interface Voice {
 /** Each note is loud; the compressor on the output keeps overlapping notes from clipping. */
 const voiceGain = 0.8;
 const fadeOutSeconds = 0.03;
+/**
+ * Switching the delay off closes its send over this many echoes, within these bounds in
+ * seconds, so the repeats taper away rather than dropping out.
+ */
+const delayReleaseEchoes = 4;
+const delayReleaseMin = 0.4;
+const delayReleaseMax = 2;
 
 /** Owns browser audio resources; created lazily after a user gesture. */
 export class AudioEngine implements NoteAudio {
@@ -153,11 +160,25 @@ export class AudioEngine implements NoteAudio {
   private applyDelay(bus = this.bus): void {
     if (!bus) return;
     const echo = this.echo;
-    bus.send.gain.value = echo ? 1 : 0;
-    if (!echo) return;
-    bus.delay.delayTime.value = echo.seconds;
-    bus.feedback.gain.value = echo.feedback;
-    bus.wet.gain.value = echo.mix;
+    const send = bus.send.gain;
+    const now = this.context?.currentTime ?? 0;
+    send.cancelScheduledValues(now);
+    if (echo) {
+      send.value = 1;
+      bus.delay.delayTime.value = echo.seconds;
+      bus.feedback.gain.value = echo.feedback;
+      bus.wet.gain.value = echo.mix;
+      return;
+    }
+    // Switching off winds down instead of cutting: the send closes gradually, so the next few
+    // notes still echo, a little quieter each time, and everything already in the delay line
+    // keeps repeating until it fades.
+    const release = Math.min(
+      delayReleaseMax,
+      Math.max(delayReleaseMin, bus.delay.delayTime.value * delayReleaseEchoes),
+    );
+    send.setValueAtTime(send.value, now);
+    send.linearRampToValueAtTime(0, now + release);
   }
 
   /** Takes hold on the next note: notes already scheduled or ringing keep the sound they had. */

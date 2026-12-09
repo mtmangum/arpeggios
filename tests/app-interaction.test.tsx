@@ -282,3 +282,20 @@ describe('choosing an area in the progression view', () => {
     }
   });
 });
+
+describe('scale switch on narrow screens', () => {
+  it('keeps the full name "Natural minor" for assistive tech while showing the short "Minor" label on phones', () => {
+    render(<App />);
+    const minor = screen.getByRole('button', { name: 'Natural minor' });
+    expect(minor.getAttribute('aria-label')).toBe('Natural minor');
+    expect(minor.querySelector('.label-long')?.textContent).toBe('Natural minor');
+    const short = minor.querySelector('.label-short');
+    expect(short?.textContent).toBe('Minor');
+    expect(short?.getAttribute('aria-hidden')).toBe('true');
+    // Major has no short form, so it is a plain label.
+    const major = screen.getByRole('button', { name: 'Major' });
+    expect(major.querySelector('.label-short')).toBeNull();
+    fireEvent.click(minor);
+    expect(minor.getAttribute('aria-pressed')).toBe('true');
+  });
+});

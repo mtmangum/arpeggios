@@ -146,13 +146,43 @@ describe('AudioEngine delay', () => {
     expect(delay.maxDelay).toBeGreaterThanOrEqual(maxDelaySeconds);
   });
 
-  it('is silent once switched off: nothing more is sent to the delay line', async () => {
+  it('winds down when switched off: the send closes over four echoes instead of cutting', async () => {
     const engine = new AudioEngine();
     await engine.prepare();
     engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
-    expect(bus().send.gain.value).toBe(1);
+    const { send, feedback, wet } = bus();
+    expect(send.gain.value).toBe(1);
     engine.setDelay(undefined);
-    expect(bus().send.gain.value).toBe(0);
+    // Time is 5 s: the send fades to nothing over four echoes (1.2 s), not at once.
+    expect(send.gain.setValueAtTime).toHaveBeenLastCalledWith(1, 5);
+    expect(send.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 5 + 1.2);
+    expect(send.gain.value).toBe(1); // still open when it is switched off
+    // What is already in the delay line is left to repeat and fade by itself.
+    expect(feedback.gain.value).toBe(0.5);
+    expect(wet.gain.value).toBe(0.25);
+  });
+
+  it('winds down over at least 0.4 s and at most 2 s, whatever the echo time', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    engine.setDelay({ seconds: 0.01, feedback: 0.5, mix: 0.25 });
+    engine.setDelay(undefined);
+    expect(bus().send.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 5.4);
+    engine.setDelay({ seconds: 2.5, feedback: 0.5, mix: 0.25 });
+    engine.setDelay(undefined);
+    expect(bus().send.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 7);
+  });
+
+  it('opens the send again at once when switched back on mid wind-down', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
+    engine.setDelay(undefined);
+    const { send } = bus();
+    send.gain.cancelScheduledValues.mockClear();
+    engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
+    expect(send.gain.cancelScheduledValues).toHaveBeenCalledWith(5); // drops the pending ramp
+    expect(send.gain.value).toBe(1);
   });
 
   it('applies settings at once, and turning off stops feeding new notes in', async () => {
@@ -167,7 +197,7 @@ describe('AudioEngine delay', () => {
     engine.setDelay({ seconds: 0.2, feedback: 0.6, mix: 0.4 });
     expect(delay.delayTime.value).toBe(0.2);
     engine.setDelay(undefined);
-    expect(send.gain.value).toBe(0);
+    expect(send.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, expect.any(Number));
     expect(feedback.gain.value).toBe(0.6); // echoes already out still decay
   });
 

@@ -14,10 +14,11 @@ const views = [
   { value: 'progression', label: 'Progression' },
 ] as const;
 
-const modes = [
+const modes: readonly { value: Mode; label: string; short?: string }[] = [
   { value: 'major', label: 'Major' },
-  { value: 'minor', label: 'Natural minor' },
-] as const;
+  // On a phone "Natural minor" would push the scale switch onto a line of its own.
+  { value: 'minor', label: 'Natural minor', short: 'Minor' },
+];
 
 export function KeyControls({ musicalKey, onKeyChange, view, onViewChange }: KeyControlsProps) {
   return (
@@ -39,8 +40,18 @@ export function KeyControls({ musicalKey, onKeyChange, view, onViewChange }: Key
             key={mode.value}
             aria-pressed={musicalKey.mode === mode.value}
             onClick={() => onKeyChange(musicalKey.index, mode.value)}
+            {...(mode.short && { 'aria-label': mode.label })}
           >
-            {mode.label}
+            {mode.short ? (
+              <>
+                <span className="label-long">{mode.label}</span>
+                <span className="label-short" aria-hidden="true">
+                  {mode.short}
+                </span>
+              </>
+            ) : (
+              mode.label
+            )}
           </button>
         ))}
       </div>
