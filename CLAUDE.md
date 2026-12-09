@@ -15,4 +15,4 @@ Sister app to Chord Atlas (`~/Projects/chord-progressions`): explore guitar arpe
 - Keep the Chord Atlas style: domain classes with readonly properties, derived values as getters, notes spelled correctly (enharmonics stay distinct, double accidentals supported).
 - Theory changes need tests across all 12 keys in both modes.
 - Keep `src/theory/music.ts` close to Chord Atlas's copy, since the two are meant to converge (see docs/project.md, "Relationship to Chord Atlas").
-- Commit only when asked. Git repository on `main`, no remote yet.
+- Commit only when asked. Git repository on `main`, remote `origin` is github.com/mtmangum/arpeggios.
