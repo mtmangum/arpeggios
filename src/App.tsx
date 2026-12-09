@@ -114,7 +114,7 @@ export default function App() {
   const emptyMessage =
     view === 'progression'
       ? 'This pattern doesn’t fit every chord of the progression. Try another pattern.'
-      : 'This pattern needs a whole chord in the box and doesn’t fit this position. Try another position or pattern.';
+      : 'This pattern needs notes this box doesn’t have (a whole chord, or the right strings), so it doesn’t fit here. Try another position or pattern.';
 
   return (
     <main>

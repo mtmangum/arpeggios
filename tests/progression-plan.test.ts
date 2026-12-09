@@ -130,6 +130,22 @@ describe('ProgressionPlan', () => {
   });
 });
 
+describe('ProgressionPlan with string patterns', () => {
+  it('plans every progression with every pattern and rhythm, since each chord has a box that fits', () => {
+    for (const mode of modes)
+      for (const index of [0, 6, 9])
+        for (const extension of extensions)
+          for (const progression of Progression.forKey(new MusicalKey(index, mode), extension))
+            for (const pattern of arpeggioPatterns) {
+              const label = `${progression.label} ${mode} ${index} ${pattern.id}`;
+              const plan = ProgressionPlan.build(progression, pattern, 'eighth');
+              expect(plan.steps.length, label).toBe(progression.chords.length);
+              for (const step of plan.steps)
+                expect(step.sequence.events.length, label).toBeGreaterThan(0);
+            }
+  });
+});
+
 describe('guide tones', () => {
   const iiVI = (key: number, mode: Mode) =>
     Progression.forKey(new MusicalKey(key, mode), 'sevenths').find((p) =>

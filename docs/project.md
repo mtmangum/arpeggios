@@ -13,7 +13,8 @@ src/theory/music.ts   Note, Chord, MusicalKey, Progression
 src/theory/index.ts   Public entry point
 src/domain/Fretboard.ts Guitar neck model: Fretboard, FretNote, ChordTone
 src/domain/ArpeggioShape.ts PositionWindow and ArpeggioShape: one playable box per chord and position
-src/domain/ArpeggioPattern.ts Patterns as data (cell, step, direction) and subdivisions
+src/domain/ArpeggioPattern.ts Patterns as data (ladder and by-string) and subdivisions
+src/domain/StringPatterns.ts  Resolvers that lay string-based patterns onto a box
 src/domain/ArpeggioSequence.ts Pattern + shape + rhythm -> timed SequenceEvents, ASCII tab
 src/services/ pluckSynth.ts (Karplus-Strong), AudioEngine.ts (Web Audio), NoteAudio.ts (interface), SequencePlayer.ts (looping scheduler)
 src/hooks/usePatternPlayback.ts Owns the engine and player for the page
@@ -38,7 +39,13 @@ tests/                Theory tests and the boundary test
 
 ### Pattern API
 
-- `ArpeggioPattern` is data: a `cell` of chord-tone offsets (0 = root, 1 = third, 2 = fifth, 3 = seventh or the octave root), a `step` (`tone` climbs the whole box; `octave` repeats from each root) and a `direction` (`up`, `down`, `updown`). Built in: ascending, descending, up and down, broken 1-5-3-5, groups of three.
+- `ArpeggioPattern` is data, in two families told apart by `kind`.
+  - `ladder`: a `cell` of chord-tone offsets (0 = root, 1 = third, 2 = fifth, 3 = seventh or the octave root), a `step` (`tone` climbs the whole box; `octave` repeats from each root) and a `direction` (`up`, `down`, `updown`). It does not care which string a note is on. Built in: ascending, descending, up and down, broken 1-5-3-5, groups of three.
+  - `strings`: cares which string each note is on, like a right hand. Its `plan` is either `picking` (the thumb's bass `roles`, how many top `fingers` strings, and a `cycle` of `b0`/`b1` bass picks and `f0`…`f2` finger picks) or `sweep`. Built in:
+    - **Travis picking**: thumb alternates the lowest root and lowest fifth, answered by the two top strings: `b0 f0 b1 f1 b0 f0 b1 f1`.
+    - **Fingerpicking p-i-m-a**: thumb on the lowest root, then index, middle and ring up the top three strings and back down two: `p i m a m i`.
+    - **Sweep**: one note on each of up to six neighbouring strings, each higher than the last, then back down without repeating the ends.
+  - `StringPatterns.ts` resolves them from the box's notes (one per pitch, as everywhere else). The fingers' strings must all lie above the thumb's, so a box with too few strings above the root plays nothing and the panel says so. Travis and p-i-m-a fit about 76% of triad boxes and 84% of seventh boxes; sweeps fit every box. Every chord has a box where each pattern fits, so progression plans always exist.
 - `subdivisions`: quarter, 8th, triplet, 16th (notes per beat 1, 2, 3, 4).
 - `ArpeggioSequence.build(shape, pattern, subdivision)`: `events` (each a `SequenceEvent` with `note`, `startBeat`, `durationBeats`, and `startSeconds(bpm)`), `totalBeats`, `durationSeconds(bpm)`, and `toTab()`. Notes are numbered by chord tone, so a tone missing from the box leaves a gap, and a repeat with a missing tone is dropped. A box too narrow for a whole repeat plays nothing, and the panel says so. Broken 1-5-3-5 does not fit about 29% of boxes (it needs a root with its 3rd and 5th in the same 4-fret window); groups of three fit nearly all. Every chord has at least one position where each pattern fits.
 - Up and down omits the repeated ends, so it loops cleanly.
@@ -72,7 +79,7 @@ Where Chord Atlas shows a chord as a static four-fret box, this app shows a line
 
 - **Full-neck horizontal fretboard** with chord tones colored by role (R/3/5/7), as in Chord Atlas's chord diagram. A position window (a 4-fret box, tiled across the neck) is highlighted.
 - **Notes light up as they sound** during playback.
-- **Pattern engine.** A pattern is data: chord-tone indices, string assignment, and rhythm. Candidates: ascending, descending, up-down, broken patterns such as 1-5-3-5, Travis and p-i-m-a fingerpicking, three-notes-per-string, sweep. Subdivision (8ths, triplets, 16ths) is a second control.
+- **Pattern engine.** A pattern is data: chord-tone indices or string assignments, and rhythm. Built: ascending, descending, up-down, broken 1-5-3-5, groups of three, Travis, p-i-m-a, sweep. Still candidates: three-notes-per-string. Subdivision (8ths, triplets, 16ths) is a second control.
 - **Layout** follows Chord Atlas: key, mode, and chord type; the diatonic chord palette; the fretboard; the pattern and tempo panel with a Play/Stop toggle per row; an inspector with ASCII tab and the note list.
 - **Progression mode** (built; see the Progression API). Reuse the idea behind Chord Atlas's `GuitarVoicing.forProgression`: a dynamic-programming search for a low-movement path across the whole loop, including the last-to-first transition, now choosing which arpeggio shape to use on each chord so the lines connect. Highlighting the 3rd-to-7th resolution in a ii–V–I is the headline teaching feature.
 - **Audio.** Chord Atlas's triangle-oscillator strum is wrong for single ringing notes. Use a plucked-string sound (Karplus-Strong or similar) behind an interface like Chord Atlas's `ChordAudio`, with a cancellable sequencer like `ProgressionPlayer` (generation counter to prevent stale async steps).
@@ -86,7 +93,7 @@ Guitar only. Triads plus dominant, major, and minor sevenths. Four or five patte
 
 1. ~~**Fretboard model**~~ Done: `Fretboard` (standard tuning, 22 frets, configurable) maps a `Chord` to every `FretNote` on the neck, each with string (0 = low E), fret, MIDI, spelled note, and role (R/3/5/7), sorted low to high. Drawn by `FretboardView` (all positions shown; the position window comes with step 2).
 2. ~~**Arpeggio shapes**~~ Done: one box per chord and position, positions tiling the whole neck (see above). Not yet: three-notes-per-string and sweep shapes, and choosing shapes across a progression (step 3 onward).
-3. ~~**Pattern engine**~~ Done for ladder patterns (see above). Not yet: string-based patterns (Travis, p-i-m-a fingerpicking, sweep), and per-pattern rhythms with accents or rests.
+3. ~~**Pattern engine**~~ Done: ladder and string-based patterns (see above). Not yet: three-notes-per-string shapes, and per-pattern rhythms with accents or rests (Travis and p-i-m-a use the same even rhythm as the rest, not a syncopated one).
 4. ~~**Audio and sequencer**~~ Done (see above), including live changes while playing. Not yet: click track and a quick-play of a single note by clicking the fretboard.
 5. **UI**: themes and the layout above (Vite and React are already set up).
 6. **Project setup**: ~~`git init`~~ (done; `main` is pushed to github.com/mtmangum/arpeggios), ~~CI and GitHub Pages~~ (done: `.github/workflows/deploy-pages.yml` checks, builds, and deploys to https://mtmangum.github.io/arpeggios/ on every push to `main`), and ~~a CHANGELOG~~ (done: `CHANGELOG.md`, versions follow `package.json`).

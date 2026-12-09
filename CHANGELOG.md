@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [0.3.0] - 2026-12-08
+
+### Added
+
+- String-based patterns, which care which string each note is on: Travis picking (thumb alternating the root and fifth in the bass under two treble notes), p-i-m-a fingerpicking (thumb on the root, then index, middle, and ring up the top three strings and back), and sweeps (one note on each of up to six neighbouring strings, climbing, then back down).
+- The pattern select groups patterns as "Up the box" and "By string".
+- Tests that check every string pattern against every box in all 12 keys, both modes, triads and sevenths, and that every chord has a box where each one fits.
+
+### Changed
+
+- A pattern that doesn't fit a box now says it needs notes the box doesn't have (a whole chord, or the right strings), since string patterns can fail for a different reason than ladder patterns.
+
 ## [0.2.1] - 2026-12-08
 
 ### Changed

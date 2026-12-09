@@ -2,10 +2,12 @@ import {
   arpeggioPatterns,
   subdivisions,
   type ArpeggioPattern,
+  type LadderPattern,
   type Subdivision,
 } from './ArpeggioPattern';
 import type { ArpeggioShape } from './ArpeggioShape';
 import type { ChordRole, FretNote } from './Fretboard';
+import { pickingRun, sweepRun } from './StringPatterns';
 
 const roleOrder: readonly ChordRole[] = ['R', '3', '5', '7'];
 
@@ -94,8 +96,15 @@ export class ArpeggioSequence implements TimedSequence {
     return new ArpeggioSequence(shape, pattern, subdivision, events);
   }
 
-  /** The notes in play order, before any timing. */
+  /** The notes in play order, before any timing. Empty when the pattern does not fit the box. */
   private static run(shape: ArpeggioShape, pattern: ArpeggioPattern): FretNote[] {
+    if (pattern.kind === 'ladder') return ArpeggioSequence.ladderRun(shape, pattern);
+    return pattern.plan.type === 'picking'
+      ? pickingRun(shape, pattern.plan)
+      : sweepRun(shape, pattern.plan);
+  }
+
+  private static ladderRun(shape: ArpeggioShape, pattern: LadderPattern): FretNote[] {
     const size = shape.chord.notes.length;
     const rootPitchClass = shape.chord.root.pitchClass;
     // Number each box note by chord tone, counting up through the octaves, so a missing tone

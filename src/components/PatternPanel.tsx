@@ -1,6 +1,11 @@
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
 import { arpeggioPatterns, subdivisions, type Subdivision, type TimedSequence } from '../domain';
 
+const groups = [
+  { label: 'Up the box', patterns: arpeggioPatterns.filter((p) => p.kind === 'ladder') },
+  { label: 'By string', patterns: arpeggioPatterns.filter((p) => p.kind === 'strings') },
+];
+
 /** Pattern, rhythm, tempo, and Play: the controls for what the neck plays. */
 export function PatternControls({
   sequence,
@@ -28,10 +33,14 @@ export function PatternControls({
       <label>
         Pattern
         <select value={patternId} onChange={(event) => onPatternChange(event.target.value)}>
-          {arpeggioPatterns.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
+          {groups.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.patterns.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>

@@ -104,6 +104,19 @@ describe('playing through changes', () => {
     expect(pitchClasses(now() - 1.5)).toEqual(new Set([4, 7, 11, 2]));
   });
 
+  it('switches between up-the-box and by-string patterns without stopping', async () => {
+    await start();
+    const heard = (since: number) => audio.plucks.filter((p) => p.time > since).length;
+    for (const id of ['travis', 'p-i-m-a', 'sweep', 'ascending']) {
+      fireEvent.change(select('Pattern'), { target: { value: id } });
+      const changed = now();
+      await wait(2500);
+      expect(playButton().textContent, id).toBe('Stop');
+      expect(stopsSinceStart(), id).toBe(0);
+      expect(heard(changed + 1), id).toBeGreaterThan(3);
+    }
+  });
+
   it('does not restart the loop when nothing has changed', async () => {
     await start();
     await wait(3000);
