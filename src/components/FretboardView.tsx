@@ -1,0 +1,186 @@
+import { Fretboard, type ArpeggioShape, type ChordRole } from '../domain';
+import type { Chord } from '../theory';
+import {
+  boardHeight,
+  doubleInlays,
+  fretX,
+  geometry,
+  noteX,
+  singleInlays,
+  stringY,
+  windowBounds,
+} from './fretboardGeometry';
+
+const roleClass: Record<ChordRole, string> = {
+  R: 'tone-root',
+  '3': 'tone-third',
+  '5': 'tone-fifth',
+  '7': 'tone-seventh',
+};
+const roleName: Record<ChordRole, string> = {
+  R: 'root',
+  '3': 'third',
+  '5': 'fifth',
+  '7': 'seventh',
+};
+const stringNames = ['E', 'A', 'D', 'G', 'B', 'E'];
+
+export function FretboardLegend({ chord }: { chord: Chord }) {
+  return (
+    <p className="hint tone-legend">
+      {Fretboard.tones(chord).map(({ role, note }) => (
+        <span key={role}>
+          <i className={`tone-dot ${roleClass[role]}`} aria-hidden="true" />
+          {role} {roleName[role]} · {note.name}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+export function FretboardView({
+  chord,
+  shape,
+  active,
+  fretboard = new Fretboard(),
+}: {
+  chord: Chord;
+  /** When given, its position window is highlighted and notes outside the box are dimmed. */
+  shape?: ArpeggioShape;
+  /** The note sounding now, drawn lit. */
+  active?: { string: number; fret: number } | null;
+  fretboard?: Fretboard;
+}) {
+  const { fretCount, stringCount } = fretboard;
+  const { width, nutX, endX, top } = geometry;
+  const height = boardHeight(stringCount);
+  const bottom = top + (stringCount - 1) * geometry.stringGap;
+  const middle = (top + bottom) / 2;
+  const notes = fretboard.chordNotes(chord);
+  const frets = Array.from({ length: fretCount + 1 }, (_, fret) => fret);
+  const band =
+    shape &&
+    windowBounds(shape.window.start, shape.window.end, shape.window.includesOpen, fretCount);
+  const inlayX = (fret: number) => noteX(fret, fretCount);
+
+  return (
+    <div className="fretboard-scroll">
+      <svg
+        className="fretboard"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={
+          shape
+            ? `${chord.name} arpeggio, frets ${shape.window.start} to ${shape.window.end}: ${shape.notes.map((n) => n.tone.note.name).join(', ')}`
+            : `${chord.name} on the fretboard: ${chord.notes.map((n) => n.name).join(', ')}, ${notes.length} places across ${fretCount} frets`
+        }
+      >
+        <rect
+          className="board"
+          x={nutX}
+          y={top - 10}
+          width={endX - nutX}
+          height={bottom - top + 20}
+        />
+        {band && (
+          <rect
+            className="window"
+            x={band.x}
+            y={top - 14}
+            width={band.width}
+            height={bottom - top + 28}
+            rx="8"
+          />
+        )}
+        {singleInlays
+          .filter((fret) => fret <= fretCount)
+          .map((fret) => (
+            <circle key={`i${fret}`} className="inlay" cx={inlayX(fret)} cy={middle} r="5" />
+          ))}
+        {doubleInlays
+          .filter((fret) => fret <= fretCount)
+          .flatMap((fret) => [-1, 1].map((side) => ({ fret, side })))
+          .map(({ fret, side }) => (
+            <circle
+              key={`d${fret}${side}`}
+              className="inlay"
+              cx={inlayX(fret)}
+              cy={middle + side * geometry.stringGap}
+              r="5"
+            />
+          ))}
+        {frets.map((fret) => (
+          <line
+            key={`f${fret}`}
+            className={fret === 0 ? 'nut' : 'fret'}
+            x1={fretX(fret, fretCount)}
+            x2={fretX(fret, fretCount)}
+            y1={top - 10}
+            y2={bottom + 10}
+          />
+        ))}
+        {Array.from({ length: stringCount }, (_, string) => (
+          <g key={`s${string}`}>
+            <line
+              className="string"
+              x1={nutX}
+              x2={endX}
+              y1={stringY(string, stringCount)}
+              y2={stringY(string, stringCount)}
+              strokeWidth={1 + (stringCount - 1 - string) * 0.25}
+            />
+            <text
+              className="label"
+              x={10}
+              y={stringY(string, stringCount)}
+              dominantBaseline="central"
+            >
+              {stringNames[string] ?? ''}
+            </text>
+          </g>
+        ))}
+        {frets
+          .filter((fret) => fret > 0 && (singleInlays.includes(fret) || fret % 12 === 0))
+          .map((fret) => (
+            <text
+              key={`n${fret}`}
+              className="label"
+              x={inlayX(fret)}
+              y={height - 4}
+              textAnchor="middle"
+            >
+              {fret}
+            </text>
+          ))}
+        {notes.map(({ string, fret, tone }) => (
+          <g
+            key={`${string}-${fret}`}
+            className={
+              active && active.string === string && active.fret === fret
+                ? 'is-active'
+                : shape && !shape.has({ string, fret })
+                  ? 'is-dim'
+                  : undefined
+            }
+          >
+            <circle
+              className={roleClass[tone.role]}
+              cx={noteX(fret, fretCount)}
+              cy={stringY(string, stringCount)}
+              r={geometry.dotRadius}
+            />
+            <text
+              className="tone"
+              x={noteX(fret, fretCount)}
+              y={stringY(string, stringCount)}
+              textAnchor="middle"
+              dominantBaseline="central"
+            >
+              {tone.role}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}

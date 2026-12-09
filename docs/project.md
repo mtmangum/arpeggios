@@ -1,0 +1,98 @@
+# Arpeggio Atlas project guide
+
+## Purpose
+
+Chord Atlas answers "what shapes does this chord have?" Arpeggio Atlas answers "what path do I take through the neck, and in what rhythm?" It is a client-only app (no backend) that will use the same stack as Chord Atlas: React, TypeScript, Vite, Vitest, Web Audio.
+
+## Current state
+
+The theory layer exists, and Vite + React is set up (`npm run dev`) with the Chord Atlas shell ported over: `styles.css`, the six themes, `AppHeader`, `KeyControls`, and a chord palette with a triads/7ths toggle. A full-neck `FretboardView` draws the selected chord's tones colored by role, with an All plus six fret-range buttons (0–4 … 19–22) that highlight one arpeggio box and dim the rest. A pattern panel (pattern, rhythm, tempo) shows the resulting timed sequence as ASCII tab, with a Play/Stop button that plays it as a plucked string and lights each note as it sounds.
+
+```text
+src/theory/music.ts   Note, Chord, MusicalKey, Progression
+src/theory/index.ts   Public entry point
+src/domain/Fretboard.ts Guitar neck model: Fretboard, FretNote, ChordTone
+src/domain/ArpeggioShape.ts PositionWindow and ArpeggioShape: one playable box per chord and position
+src/domain/ArpeggioPattern.ts Patterns as data (cell, step, direction) and subdivisions
+src/domain/ArpeggioSequence.ts Pattern + shape + rhythm -> timed SequenceEvents, ASCII tab
+src/services/ pluckSynth.ts (Karplus-Strong), AudioEngine.ts (Web Audio), NoteAudio.ts (interface), SequencePlayer.ts (looping scheduler)
+src/hooks/usePatternPlayback.ts Owns the engine and player for the page
+src/components/FretboardView.tsx Horizontal SVG fretboard; fretboardGeometry.ts holds the layout math
+src/App.tsx, main.tsx React entry point; src/components, hooks, config hold the ported Chord Atlas shell
+tests/                Theory tests and the boundary test
+```
+
+### Fretboard API
+
+- `new Fretboard(tuning = standardTuning, fretCount = 22)`: `midi(string, fret)` and `chordNotes(chord)`. `Fretboard.tones(chord)` gives the `ChordTone`s (note + role).
+- `FretNote`: `string`, `fret`, `midi`, `tone`, `isOpen`. Spelling and role come from the theory `Chord`, so enharmonics stay correct.
+
+### Arpeggio shape API
+
+- `PositionWindow(start, span)`: `span` consecutive frets from `start` (index finger). Only the first position (`start` 1) includes the open strings. `label` gives the fret range for display (`0–4`, `5–8`).
+- `positionStarts(fretboard?, span = 4)`: first frets of the positions that tile the neck. On a 22-fret neck: 1, 5, 9, 13, 17, 19 (0–4, 5–8, 9–12, 13–16, 17–20, 19–22; the last one overlaps so the top frets are reachable).
+- `ArpeggioShape.forChord(chord, start, fretboard?, span = 4)`: the chord tones inside that window. `notes` holds one note per pitch, low to high; `ascending`, `descending`, and `has(note)` build on it. Where two strings give the same pitch, the lower fret wins.
+- Every window of every chord in all 12 keys, both modes, triads and sevenths holds every chord tone (checked: 0 of 2,016 incomplete). Boxes have 4–10 notes.
+- The UI offers All plus one button per position. The earlier Low/Middle/High regions were dropped: they left frets 9–11 and 16–22 unreachable.
+
+### Pattern API
+
+- `ArpeggioPattern` is data: a `cell` of chord-tone offsets (0 = root, 1 = third, 2 = fifth, 3 = seventh or the octave root), a `step` (`tone` climbs the whole box; `octave` repeats from each root) and a `direction` (`up`, `down`, `updown`). Built in: ascending, descending, up and down, broken 1-5-3-5, groups of three.
+- `subdivisions`: quarter, 8th, triplet, 16th (notes per beat 1, 2, 3, 4).
+- `ArpeggioSequence.build(shape, pattern, subdivision)`: `events` (each a `SequenceEvent` with `note`, `startBeat`, `durationBeats`, and `startSeconds(bpm)`), `totalBeats`, `durationSeconds(bpm)`, and `toTab()`. Notes are numbered by chord tone, so a tone missing from the box leaves a gap, and a repeat with a missing tone is dropped. A box too narrow for a whole repeat plays nothing, and the panel says so. Broken 1-5-3-5 does not fit about 29% of boxes (it needs a root with its 3rd and 5th in the same 4-fret window); groups of three fit nearly all. Every chord has at least one position where each pattern fits.
+- Up and down omits the repeated ends, so it loops cleanly.
+
+### Audio API
+
+- `NoteAudio` (interface): `currentTime`, `prepare()`, `pluck(midi, time)`, `stop()`. `AudioEngine` implements it with Web Audio; tests use a fake.
+- `renderPluck(midi, sampleRate)`: Karplus-Strong samples, in tune within 8 cents from E2 to E6 (tested). `AudioEngine` renders each pitch once and reuses it.
+- `SequencePlayer(audio).play(sequence, bpm, { onNote, onError })` loops until `stop()`. Notes are handed to the audio clock about 150 ms ahead, so timing does not depend on page timers; timers only drive the highlight. A generation counter cancels stale async steps. Notes more than 100 ms late (a throttled tab) are dropped, not bunched up.
+- Changing chord, position, pattern, rhythm, or tempo stops playback instead of altering it midway.
+
+### Theory API
+
+- `Note`: validated spelled pitch (`C`, `F♯`, `B𝄫`). `interval(letterSteps, semitones)` preserves spelling.
+- `Chord(root, quality, degree)`: `name`, `notes`, `isSeventh`. Qualities: `major`, `minor`, `diminished` (triads) and `major7`, `minor7`, `dominant7`, `halfDiminished`, `diminished7`. Tones come from one table, `chordShapes`, as [letter steps, semitones] pairs.
+- `MusicalKey(index, mode)`: 12 keys in `major` or natural `minor`. `chords` gives the diatonic triads; `seventhChords` gives the diatonic sevenths (Imaj7 ii7 iii7 IVmaj7 V7 vi7 viiø7; minor: i7 iiø7 IIImaj7 iv7 v7 VImaj7 VII7).
+- `Progression.forKey(key, extension = 'triads' | 'sevenths')`: five progressions per mode. With `'sevenths'`, labels are rebuilt from chord degrees (ii7 – V7 – Imaj7). The harmonic-minor and Andalusian progressions use a major V (triads) or V7 (sevenths).
+- `Progression` is pure theory (id, label, style, chords). Anything instrument-specific wraps it, as Chord Atlas does with `VoicedProgression`.
+
+## Concept
+
+Where Chord Atlas shows a chord as a static four-fret box, this app shows a line over time.
+
+- **Full-neck horizontal fretboard** with chord tones colored by role (R/3/5/7), as in Chord Atlas's chord diagram. A position window (a 4-fret box, tiled across the neck) is highlighted.
+- **Notes light up as they sound** during playback.
+- **Pattern engine.** A pattern is data: chord-tone indices, string assignment, and rhythm. Candidates: ascending, descending, up-down, broken patterns such as 1-5-3-5, Travis and p-i-m-a fingerpicking, three-notes-per-string, sweep. Subdivision (8ths, triplets, 16ths) is a second control.
+- **Layout** follows Chord Atlas: key, mode, and chord type; the diatonic chord palette; the fretboard; the pattern and tempo panel with a Play/Stop toggle per row; an inspector with ASCII tab and the note list.
+- **Progression mode.** Reuse the idea behind Chord Atlas's `GuitarVoicing.forProgression`: a dynamic-programming search for a low-movement path across the whole loop, including the last-to-first transition, now choosing which arpeggio shape to use on each chord so the lines connect. Highlighting the 3rd-to-7th resolution in a ii–V–I is the headline teaching feature.
+- **Audio.** Chord Atlas's triangle-oscillator strum is wrong for single ringing notes. Use a plucked-string sound (Karplus-Strong or similar) behind an interface like Chord Atlas's `ChordAudio`, with a cancellable sequencer like `ProgressionPlayer` (generation counter to prevent stale async steps).
+- **Later (v2):** click track, speed trainer that raises BPM each loop, quiz mode ("name this arpeggio"), other instruments.
+
+## Suggested v1 scope
+
+Guitar only. Triads plus dominant, major, and minor sevenths. Four or five patterns. Single-chord view, one progression-mode toggle, pluck synth. Practice tools and quiz mode wait for v2.
+
+## Next steps
+
+1. ~~**Fretboard model**~~ Done: `Fretboard` (standard tuning, 22 frets, configurable) maps a `Chord` to every `FretNote` on the neck, each with string (0 = low E), fret, MIDI, spelled note, and role (R/3/5/7), sorted low to high. Drawn by `FretboardView` (all positions shown; the position window comes with step 2).
+2. ~~**Arpeggio shapes**~~ Done: one box per chord and position, positions tiling the whole neck (see above). Not yet: three-notes-per-string and sweep shapes, and choosing shapes across a progression (step 3 onward).
+3. ~~**Pattern engine**~~ Done for ladder patterns (see above). Not yet: string-based patterns (Travis, p-i-m-a fingerpicking, sweep), and per-pattern rhythms with accents or rests.
+4. ~~**Audio and sequencer**~~ Done (see above). Not yet: click track, tempo changes while playing, and a quick-play of a single note by clicking the fretboard.
+5. **UI**: themes and the layout above (Vite and React are already set up).
+6. **Project setup**: ~~`git init`~~ (done, `main`, no remote yet), CI (Chord Atlas deploys to GitHub Pages from `.github/workflows/deploy-pages.yml`), and a CHANGELOG.
+
+## Relationship to Chord Atlas
+
+This theory module was extracted from Chord Atlas (`~/Projects/chord-progressions`) by decoupling it from guitar voicings. In Chord Atlas it lives at `src/theory/`, with `VoicedProgression` in `src/domain/` pairing a `Progression` with guitar shapes. `docs/project.md` there describes the rest of that architecture and is worth reading before building the audio and voicing-search pieces.
+
+The two copies have **diverged**: seventh chords exist only here. Chord Atlas's `src/theory/music.ts` still has triads only. Options when ready:
+
+- Copy this `src/theory` into Chord Atlas. Its guitar voicing code (`GuitarVoicing`) handles triads only, so it needs to ignore or handle seventh chords first.
+- Or turn the module into a shared package (npm workspace or published) so there is one copy. The boundary test already guarantees it has no outside dependencies.
+
+Chord Atlas's decoupling work is **uncommitted** in that repo (moved `domain/music.ts` to `theory/music.ts`, new `VoicedProgression`, `theory-boundary` test, `docs/project.md` updates). Its `npm run check` passed at the time. Review and commit it there separately.
+
+## Verification
+
+`npm run check`. Tests cover all 12 keys in both modes for spelling, qualities, diatonic sevenths, and seventh-chord progressions, plus the theory boundary.

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+coverage/
+work/
+package-lock.json
