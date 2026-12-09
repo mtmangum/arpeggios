@@ -55,6 +55,73 @@ const chordButton = (name: string) =>
   )!;
 const pitchClasses = () => audio.plucks.map((p) => p.midi % 12);
 
+const toneButton = (name: RegExp) =>
+  [...document.querySelectorAll<HTMLButtonElement>('.tone-list .tone-button')].find((b) =>
+    name.test(b.getAttribute('aria-label') ?? ''),
+  )!;
+
+describe('clicking a tone in the Selected chord card', () => {
+  it('sounds that one note, in the box the chord is played in', async () => {
+    render(<App />);
+    fireEvent.click(toneButton(/Play E,/));
+    await wait(10);
+    expect(audio.plucks).toHaveLength(1);
+    expect(audio.plucks[0].midi % 12).toBe(4);
+    // The same pitch as that tone in the strum of the chord, so the two agree.
+    fireEvent.click(chordButton('C'));
+    await wait(10);
+    expect(audio.plucks.slice(1).map((p) => p.midi)).toContain(audio.plucks[0].midi);
+  });
+
+  it('has a button for each tone of the chord, so a triad has three and a 7th chord four', () => {
+    render(<App />);
+    expect(document.querySelectorAll('.tone-list .tone-button')).toHaveLength(3);
+    fireEvent.click(button('7ths'));
+    expect(document.querySelectorAll('.tone-list .tone-button')).toHaveLength(4);
+    expect(toneButton(/Play B, the major 7th/)).toBeDefined();
+  });
+
+  it('follows the chord that is selected, and the box chosen on the neck', async () => {
+    render(<App />);
+    fireEvent.click(toneButton(/Play C,/));
+    await wait(10);
+    const low = audio.plucks[0].midi;
+    audio.plucks = [];
+    fireEvent.click(document.querySelector('.fretboard .hit[data-fret="12"]')!);
+    fireEvent.click(toneButton(/Play C,/));
+    await wait(10);
+    expect(audio.plucks[0].midi).not.toBe(low);
+    expect(audio.plucks[0].midi % 12).toBe(0);
+    audio.plucks = [];
+    fireEvent.click(chordButton('G'));
+    audio.plucks = [];
+    fireEvent.click(toneButton(/Play G,/));
+    await wait(10);
+    expect(audio.plucks[0].midi % 12).toBe(7);
+  });
+
+  it('works in the progression view, for the chord that is shown', async () => {
+    render(<App />);
+    fireEvent.click(button('Progression'));
+    await wait(10);
+    audio.plucks = [];
+    fireEvent.click(toneButton(/the root/));
+    await wait(10);
+    expect(audio.plucks).toHaveLength(1);
+    const name = document.querySelector('.chord-name')!.textContent!;
+    expect(name).toBe('C');
+    expect(audio.plucks[0].midi % 12).toBe(0);
+  });
+
+  it('shows the same message as Play when the browser will not play audio', async () => {
+    audio.ensure = () => Promise.reject(new Error('blocked'));
+    render(<App />);
+    fireEvent.click(toneButton(/Play E,/));
+    await wait(10);
+    expect(screen.getByRole('alert').textContent).toContain('blocked');
+  });
+});
+
 describe('clicking a chord button', () => {
   it('sounds the chord as a strum, low to high, a moment apart', async () => {
     render(<App />);

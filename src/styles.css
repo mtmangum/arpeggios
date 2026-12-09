@@ -1278,6 +1278,9 @@ h2 {
   }
 }
 @media (pointer: coarse) {
+  .tone-button {
+    min-height: 40px;
+  }
   .readout-card-head {
     min-height: 44px;
   }
@@ -1419,15 +1422,32 @@ h2 {
   text-align: left;
 }
 .tone-list li {
+  font-size: 13px;
+}
+/* The row is a button; the placeholder keeps the same three columns. */
+.tone-button,
+.tone-list .placeholder {
   display: grid;
   grid-template-columns: 14px 3em 1fr;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
 }
 .tone-list span {
   color: var(--muted);
 }
+/* Each tone is a button that sounds it, drawn as a plain row until hovered. The padding is
+   cancelled by a negative margin so the card is no taller than it was with plain rows. */
+.tone-button {
+  width: calc(100% + 12px);
+  min-height: 0;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  font-size: inherit;
+}
+
 .detail .hint {
   margin: 0;
 }

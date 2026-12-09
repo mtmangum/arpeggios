@@ -1,4 +1,4 @@
-import { Fretboard, type ChordRole, type ProgressionPlan } from '../domain';
+import { Fretboard, type ArpeggioShape, type ChordRole, type ProgressionPlan } from '../domain';
 import type { Chord } from '../theory';
 
 const qualityNames: Record<Chord['quality'], string> = {
@@ -81,13 +81,20 @@ function ProgressionDetail({ plan, index }: { plan: ProgressionPlan; index: numb
 
 export function SelectedChord({
   chord,
+  shape,
+  onSoundTone,
   progression,
 }: {
   chord: Chord;
+  /** The box the chord is played in; a tone sounds at its lowest note there. */
+  shape: ArpeggioShape;
+  /** Called with the pitch of the tone that was clicked. */
+  onSoundTone: (midi: number) => void;
   /** In progression view: the plan and which of its chords this is. */
   progression?: { plan: ProgressionPlan; index: number };
 }) {
   const tones = Fretboard.tones(chord);
+  const pitch = new Map(shape.voicing.map((note) => [note.tone.role, note.midi]));
   return (
     <aside className="panel detail" aria-labelledby="detail-title">
       <div className="section-heading">
@@ -102,11 +109,21 @@ export function SelectedChord({
       <ul className="tone-list">
         {tones.map(({ role, note }) => (
           <li key={role}>
-            <i className={`tone-dot ${roleClass[role]}`} aria-hidden="true" />
-            <strong>{note.name}</strong>
-            <span>
-              {role} · {intervalName(role, (note.pitchClass - chord.root.pitchClass + 12) % 12)}
-            </span>
+            <button
+              type="button"
+              className="tone-button"
+              onClick={() => {
+                const midi = pitch.get(role);
+                if (midi !== undefined) onSoundTone(midi);
+              }}
+              aria-label={`Play ${note.name}, the ${intervalName(role, (note.pitchClass - chord.root.pitchClass + 12) % 12)}`}
+            >
+              <i className={`tone-dot ${roleClass[role]}`} aria-hidden="true" />
+              <strong>{note.name}</strong>
+              <span>
+                {role} · {intervalName(role, (note.pitchClass - chord.root.pitchClass + 12) % 12)}
+              </span>
+            </button>
           </li>
         ))}
         {/* A triad has no 7th; an invisible row keeps the card the same height as for a seventh chord. */}

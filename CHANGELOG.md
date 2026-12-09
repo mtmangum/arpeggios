@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [0.11.0] - 2026-12-09
+
+### Added
+
+- The tone rows in the Selected chord card (root, 3rd, 5th and 7th) are buttons: clicking one sounds that note, in the box the chord is played in. It uses the current guitar sound and delay, and shows the same message as Play if the browser will not play audio.
+
 ## [0.10.1] - 2026-12-09
 
 ### Fixed

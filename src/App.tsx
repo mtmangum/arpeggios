@@ -252,6 +252,8 @@ export default function App() {
         )}
         <SelectedChord
           chord={chord}
+          shape={inProgression ? step.shape : playShape}
+          onSoundTone={(midi) => playback.sound([midi])}
           progression={inProgression && plan ? { plan, index: stepIndex } : undefined}
         />
       </div>
