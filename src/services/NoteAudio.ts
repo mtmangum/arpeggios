@@ -12,6 +12,12 @@ export interface NoteAudio {
   /** Changes the sound of notes plucked from now on; notes already sounding are left alone. */
   setVoice?(voice: GuitarVoice): void;
   /**
+   * The loudest sample of what is being sent to the speakers right now, 0 for silence. Lets the
+   * player notice output that has gone silent while the clock still runs, which Safari can do.
+   * Optional; without it the check is skipped.
+   */
+  outputLevel?(): number;
+  /**
    * Sets the echo effect, or turns it off with `undefined`. Takes hold at once, including while
    * playing. Echoes already in the delay line carry on when it is turned off. Optional.
    */

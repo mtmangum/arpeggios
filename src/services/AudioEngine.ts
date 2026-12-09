@@ -32,6 +32,9 @@ export class AudioEngine implements NoteAudio {
   private amps = new Map<string, AudioNode>();
   private voice: GuitarVoice = defaultVoice;
   private bus?: DelayBus;
+  /** A passive tap on the compressor's output, read by `outputLevel`. */
+  private analyser?: AnalyserNode;
+  private samples?: Float32Array<ArrayBuffer>;
   private echo?: DelaySettings;
 
   get currentTime(): number {
@@ -65,6 +68,8 @@ export class AudioEngine implements NoteAudio {
     this.buffers.clear();
     this.amps.clear();
     this.bus = undefined;
+    this.analyser = undefined;
+    this.samples = undefined;
     this.context = undefined;
     this.output = undefined;
     // Older Safari returns nothing from close(), so do not assume a promise.
@@ -85,9 +90,16 @@ export class AudioEngine implements NoteAudio {
     compressor.attack.value = 0.003;
     compressor.release.value = 0.15;
     compressor.connect(context.destination);
-    this.bus = this.createDelayBus(context, compressor);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 256;
+    compressor.connect(analyser);
+    this.analyser = analyser;
+    this.samples = new Float32Array(analyser.fftSize);
     this.output = compressor;
     this.context = context;
+    // The echo network is only built once a delay is switched on, so the plain sound path has
+    // nothing extra in it.
+    if (this.echo) this.bus = this.createDelayBus(context, compressor);
     // Playing one silent sample inside the gesture is what unlocks Safari (and older iOS).
     const silent = context.createBufferSource();
     silent.buffer = context.createBuffer(1, 1, context.sampleRate);
@@ -99,7 +111,19 @@ export class AudioEngine implements NoteAudio {
   /** Takes hold at once; `undefined` stops feeding new notes in, so echoes already out fade away. */
   setDelay(delay: DelaySettings | undefined): void {
     this.echo = delay;
+    if (delay && !this.bus && this.context && this.output)
+      this.bus = this.createDelayBus(this.context, this.output);
     this.applyDelay();
+  }
+
+  /** The loudest recent output sample. Anything that is not a number counts as silence. */
+  outputLevel(): number {
+    const { analyser, samples } = this;
+    if (!analyser || !samples) return 0;
+    analyser.getFloatTimeDomainData(samples);
+    let peak = 0;
+    for (const sample of samples) if (Math.abs(sample) > peak) peak = Math.abs(sample);
+    return peak;
   }
 
   /**

@@ -1,7 +1,7 @@
 import type { SequenceEvent, TimedSequence } from '../domain';
 import type { NoteAudio } from './NoteAudio';
 
-/** The audio clock stopped advancing while playing: the browser paused or lost the audio. */
+/** The browser paused, lost, or silenced the audio while playing. */
 export class AudioStalledError extends Error {
   constructor() {
     super('the browser stopped the audio');
@@ -11,6 +11,16 @@ export class AudioStalledError extends Error {
 
 /** How often, in milliseconds, the player checks that the audio clock is still running. */
 const stallCheckMs = 1000;
+/**
+ * Each note is listened for once, this long after it starts, to hear that it came out of the
+ * speakers (seconds from its start, no earlier and no later).
+ */
+const listenFrom = 0.15;
+const listenUntil = 0.5;
+/** Below this the output counts as silent. A sounding note is thousands of times louder. */
+const silentLevel = 1e-5;
+/** This many notes in a row that never came out means the audio has gone silent. */
+const silentNotesLimit = 4;
 
 export interface PlaybackHandlers {
   /** Called as each note sounds. `null` means playback ended without a note to show. */
@@ -50,6 +60,10 @@ interface Run {
   handlers: PlaybackHandlers;
   /** Wall-clock and audio-clock readings at the last stall check. */
   watch: { wall: number; audio: number };
+  /** Audio-clock start times of notes not yet listened for. */
+  heard: number[];
+  /** Notes in a row that were silent when listened for. */
+  silentNotes: number;
 }
 
 export class SequencePlayer {
@@ -119,6 +133,8 @@ export class SequencePlayer {
       index: 0,
       handlers,
       watch: { wall: Date.now(), audio: this.audio.currentTime },
+      heard: [],
+      silentNotes: 0,
     };
     this.schedule(fail);
   }
@@ -156,6 +172,27 @@ export class SequencePlayer {
     return run.segmentStart + beats * beat;
   }
 
+  /**
+   * The audio clock can keep running while the browser's output has gone silent (Safari does
+   * this after a while), which looks like playing. Listen to a note a moment after it starts;
+   * if several in a row never come out, throw the audio away and say so.
+   */
+  private listen(run: Run, now: number): void {
+    const level = this.audio.outputLevel;
+    if (!level) return;
+    while (run.heard.length > 0 && now > run.heard[0] + listenUntil) run.heard.shift();
+    if (run.heard.length === 0 || now < run.heard[0] + listenFrom) return;
+    run.heard.shift();
+    if (level.call(this.audio) > silentLevel) {
+      run.silentNotes = 0;
+      return;
+    }
+    if (++run.silentNotes >= silentNotesLimit) {
+      this.audio.reset?.();
+      throw new AudioStalledError();
+    }
+  }
+
   private schedule(fail: (error: unknown) => void): void {
     const run = this.run;
     if (!run || run.generation !== this.generation) return;
@@ -172,6 +209,7 @@ export class SequencePlayer {
         }
         run.watch = { wall, audio: now };
       }
+      this.listen(run, now);
       for (;;) {
         const { events } = run.sequence;
         const time = events.length
@@ -212,6 +250,7 @@ export class SequencePlayer {
         // A note more than a moment late (a throttled background tab) is dropped, not bunched up.
         if (time < now - 0.1) continue;
         this.audio.pluck(event.note.midi, Math.max(time, now));
+        run.heard.push(Math.max(time, now));
         const { generation, handlers } = run;
         const timer = setTimeout(
           () => {

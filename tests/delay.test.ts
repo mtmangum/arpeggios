@@ -86,6 +86,7 @@ function installFakeContext() {
       made.gain.push(node);
       return node;
     };
+    createAnalyser = () => ({ ...base(), fftSize: 0, getFloatTimeDomainData: vi.fn() });
     createDelay = vi.fn((max: number) => {
       const node = { ...base(), maxDelay: max, delayTime: param() };
       made.delay.push(node);
@@ -114,9 +115,24 @@ describe('AudioEngine delay', () => {
     return { send, feedback, wet, delay: fake.made.delay[0], tone: fake.made.filter[0] };
   };
 
+  it('builds nothing for the echo until a delay is switched on', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    expect(fake.made.delay).toHaveLength(0);
+    expect(fake.made.filter).toHaveLength(0);
+    expect(fake.made.gain).toHaveLength(0);
+    engine.setDelay(undefined); // still nothing to switch off
+    expect(fake.made.delay).toHaveLength(0);
+    engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
+    expect(fake.made.delay).toHaveLength(1);
+    engine.setDelay({ seconds: 0.2, feedback: 0.5, mix: 0.25 }); // built once, then reused
+    expect(fake.made.delay).toHaveLength(1);
+  });
+
   it('taps the compressor into a delay line whose echoes go to the speakers and back round', async () => {
     const engine = new AudioEngine();
     await engine.prepare();
+    engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
     const { send, feedback, wet, delay, tone } = bus();
     expect(fake.made.compressor[0].connect).toHaveBeenCalledWith(fake.destination);
     expect(fake.made.compressor[0].connect).toHaveBeenCalledWith(send);
@@ -130,9 +146,12 @@ describe('AudioEngine delay', () => {
     expect(delay.maxDelay).toBeGreaterThanOrEqual(maxDelaySeconds);
   });
 
-  it('is silent until switched on: nothing is sent to the delay line', async () => {
+  it('is silent once switched off: nothing more is sent to the delay line', async () => {
     const engine = new AudioEngine();
     await engine.prepare();
+    engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
+    expect(bus().send.gain.value).toBe(1);
+    engine.setDelay(undefined);
     expect(bus().send.gain.value).toBe(0);
   });
 

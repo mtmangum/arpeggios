@@ -441,3 +441,78 @@ describe('SequencePlayer when the browser stops the audio', () => {
     expect(h.onError).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SequencePlayer when the output goes silent but the clock keeps running', () => {
+  /** A healthy clock (it follows the fake system time) with a level the test controls. */
+  function listeningAudio(level: () => number) {
+    const audio = fakeAudio();
+    return Object.assign(audio, { outputLevel: vi.fn(level), reset: vi.fn() });
+  }
+
+  it('stops, resets the audio, and says so, after several silent notes in a row', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = listeningAudio(() => 0);
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.onError).toHaveBeenCalledTimes(1);
+    expect(h.onError.mock.calls[0][0]).toBeInstanceOf(AudioStalledError);
+    expect(audio.reset).toHaveBeenCalledTimes(1);
+    expect(player.playing).toBe(false);
+    expect(h.onNote).toHaveBeenLastCalledWith(null);
+    const plucked = audio.pluck.mock.calls.length;
+    expect(plucked).toBeGreaterThanOrEqual(4);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(audio.pluck.mock.calls.length).toBe(plucked);
+  });
+
+  it('treats a level of NaN or nearly nothing as silence', async () => {
+    for (const level of [Number.NaN, 1e-9]) {
+      vi.useFakeTimers({ now: 1000 * 1000 });
+      const player = new SequencePlayer(listeningAudio(() => level));
+      const h = handlers();
+      await player.play(sequence, bpm, h);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(h.onError).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves audible playing alone, however long it plays', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = listeningAudio(() => 0.2);
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.onError).not.toHaveBeenCalled();
+    expect(player.playing).toBe(true);
+    expect(audio.outputLevel).toHaveBeenCalled();
+    player.stop();
+  });
+
+  it('ignores a few silent notes: only a run of them counts', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    let heard = 0;
+    // Silent for three notes, then audible, over and over.
+    const audio = listeningAudio(() => (++heard % 4 === 0 ? 0.2 : 0));
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.onError).not.toHaveBeenCalled();
+    expect(player.playing).toBe(true);
+    player.stop();
+  });
+
+  it('does not listen when the audio cannot report its level', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const player = new SequencePlayer(fakeAudio());
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.onError).not.toHaveBeenCalled();
+    player.stop();
+  });
+});

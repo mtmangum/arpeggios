@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.1] - 2026-12-08
+
+### Fixed
+
+- Playback that went silent in Safari while the Stop button and the highlight carried on as if nothing was wrong. The player now listens to the output after each note; if several notes in a row come out silent it resets the audio, stops, and shows "The browser stopped the audio. Press Play to start it again." The root cause in Safari is not confirmed, so this makes the failure visible and recoverable rather than preventing it.
+
+### Changed
+
+- The delay's echo network is only built once a delay is switched on, so with the delay off the sound path is the same as before the delay existed.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added

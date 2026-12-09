@@ -11,6 +11,7 @@ function installFakeAudioContext() {
   const gains: any[] = [];
   const buffers: any[] = [];
   const compressors: any[] = [];
+  const analysers: any[] = [];
   const destinations: any[] = [];
   const contexts: any[] = [];
   class FakeAudioContext {
@@ -50,6 +51,15 @@ function installFakeAudioContext() {
       sources.push(source);
       return source;
     });
+    createAnalyser = vi.fn(() => {
+      const analyser = {
+        ...fakeNode(),
+        fftSize: 0,
+        getFloatTimeDomainData: vi.fn((_samples: Float32Array) => undefined),
+      };
+      analysers.push(analyser);
+      return analyser;
+    });
     createDelay = vi.fn(() => ({ ...fakeNode(), delayTime: { value: 0 } }));
     createBiquadFilter = vi.fn(() => ({ ...fakeNode(), type: '', frequency: { value: 0 } }));
     createGain = vi.fn(() => {
@@ -77,6 +87,7 @@ function installFakeAudioContext() {
     gains,
     buffers,
     compressors,
+    analysers,
     destinations,
   };
 }
@@ -177,6 +188,28 @@ describe('AudioEngine', () => {
 
   it('release before it was ever prepared is harmless', () => {
     expect(() => new AudioEngine().release()).not.toThrow();
+  });
+
+  it('reads the output level from a passive tap on the compressor, ignoring anything not a number', async () => {
+    const engine = new AudioEngine();
+    expect(engine.outputLevel()).toBe(0); // no audio yet
+    await engine.prepare();
+    const [analyser] = fake.analysers;
+    expect(fake.compressors[0].connect).toHaveBeenCalledWith(analyser);
+    expect(analyser.connect).not.toHaveBeenCalled(); // it only listens
+    const fill = (values: number[]) =>
+      analyser.getFloatTimeDomainData.mockImplementation((samples: Float32Array) => {
+        samples.fill(0);
+        samples.set(values);
+      });
+    fill([0, 0, 0]);
+    expect(engine.outputLevel()).toBe(0);
+    fill([0.1, -0.4, 0.2]);
+    expect(engine.outputLevel()).toBeCloseTo(0.4);
+    fill([Number.NaN, Number.NaN]);
+    expect(engine.outputLevel()).toBe(0);
+    engine.reset();
+    expect(engine.outputLevel()).toBe(0);
   });
 
   it('frees a voice when it ends', async () => {

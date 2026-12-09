@@ -126,6 +126,7 @@ function installFakeContext() {
       track('source', { ...base(), buffer: null, start: vi.fn(), stop: vi.fn(), onended: null });
     createGain = () => track('gain', { ...base(), gain: param() });
     createDelay = () => track('delay', { ...base(), delayTime: param() });
+    createAnalyser = () => ({ ...base(), fftSize: 0, getFloatTimeDomainData: vi.fn() });
     createWaveShaper = () => track('shaper', { ...base(), curve: null, oversample: 'none' });
     createBiquadFilter = () => track('filter', { ...base(), type: '', frequency: param() });
   }
