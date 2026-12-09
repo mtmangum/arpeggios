@@ -161,3 +161,16 @@ export function shareQuery(state: ShareState): string {
   set('mix', round(state.delay.mix), round(d.delay.mix));
   return q.toString();
 }
+
+/**
+ * The full link for a state: this page's address with the state as its query. It is built from the
+ * state rather than read from the address bar, which trails the page by a moment, and it leaves
+ * out any hash.
+ */
+export function shareLink(
+  state: ShareState,
+  location: Pick<Location, 'origin' | 'pathname'> = window.location,
+): string {
+  const query = shareQuery(state);
+  return `${location.origin}${location.pathname}${query ? `?${query}` : ''}`;
+}

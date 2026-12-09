@@ -3,6 +3,7 @@ import {
   defaultShareState,
   lastBoxStart,
   parseShareState,
+  shareLink,
   shareQuery,
   tempoRange,
   type ShareState,
@@ -193,5 +194,29 @@ describe('share URL', () => {
       feedback: 0.85,
       mix: 1,
     });
+  });
+});
+
+describe('shareLink', () => {
+  const page = { origin: 'https://example.com', pathname: '/arpeggios/' };
+
+  it('is the page address with the state as its query, and no query for the defaults', () => {
+    expect(shareLink(defaultShareState, page)).toBe('https://example.com/arpeggios/');
+    expect(shareLink({ ...defaultShareState, keyIndex: 1, tempo: 90 }, page)).toBe(
+      'https://example.com/arpeggios/?key=1&bpm=90',
+    );
+  });
+
+  it('opens as the state it was made from', () => {
+    const state: ShareState = {
+      ...defaultShareState,
+      view: 'progression',
+      keyIndex: 6,
+      mode: 'minor',
+      patternId: 'travis',
+      delay: { enabled: true, division: '8th', feedback: 0.5, mix: 0.2 },
+    };
+    const query = new URL(shareLink(state, page)).search;
+    expect(parseShareState(query)).toEqual(state);
   });
 });

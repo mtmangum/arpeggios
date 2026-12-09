@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { ChordPalette, type Extension } from './components/ChordPalette';
 import { FretboardLegend, FretboardView } from './components/FretboardView';
+import { CopyLinkButton } from './components/CopyLinkButton';
 import { EffectsMenu } from './components/EffectsMenu';
 import { PatternControls, PatternReadout } from './components/PatternPanel';
 import { KeyControls, type View } from './components/KeyControls';
@@ -116,7 +117,7 @@ export default function App() {
   );
 
   // The address bar follows the page, so its link can be shared as it is.
-  useShareUrl({
+  const shareState: ShareState = {
     view,
     keyIndex,
     mode,
@@ -133,7 +134,8 @@ export default function App() {
     voiceId: playback.voiceId,
     play: playing || armed,
     delay: playback.delay,
-  } satisfies ShareState);
+  };
+  useShareUrl(shareState);
 
   // Anything that changes what plays is handed to the running loop, which takes it up on the next
   // beat, so there is no need to stop and start again to experiment. With nothing left to play
@@ -236,7 +238,10 @@ export default function App() {
       <section className="panel fretboard-panel" aria-labelledby="fretboard-title">
         <div className="section-heading">
           <h2 id="fretboard-title">{chord.name} across the neck</h2>
-          <EffectsMenu playback={playback} />
+          <div className="heading-actions">
+            <CopyLinkButton state={shareState} />
+            <EffectsMenu playback={playback} />
+          </div>
         </div>
         <div className="pattern-controls" role="group" aria-label="Pattern and playback">
           <PatternControls

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { copyMessageMs } from '../src/components/CopyLinkButton';
 import { shareUrlDelayMs } from '../src/hooks/useShareUrl';
 
 const audio = vi.hoisted(() => ({
@@ -249,5 +250,72 @@ describe('play=yes', () => {
     await wait(100);
     expect(prompt()).toBeNull();
     if (empty) expect(playButton().textContent).toBe('Play');
+  });
+});
+
+describe('copy link', () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>();
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  beforeEach(() => {
+    writeText.mockReset();
+    writeText.mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  });
+  afterEach(() => {
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  });
+  const copy = async () => {
+    fireEvent.click(button('Copy link'));
+    await wait(0);
+  };
+
+  it('copies a link to the page as it is, even before the address bar has caught up', async () => {
+    open('');
+    fireEvent.click(button('G'));
+    fireEvent.change(select('Pattern'), { target: { value: 'up-down' } });
+    expect(window.location.search).toBe(''); // the address trails the page by a moment
+    await copy();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}${window.location.pathname}?key=1&pattern=up-down`,
+    );
+  });
+
+  it('copies a clean link for a fresh page, and keeps any hash out of it', async () => {
+    window.history.replaceState(null, '', '/#notes');
+    render(<App />);
+    await copy();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/`);
+  });
+
+  it('says the link was copied, then goes quiet', async () => {
+    open('');
+    expect(screen.getByRole('status', { name: '' }).textContent).toBe('');
+    await copy();
+    expect(screen.getByText('Link copied')).not.toBeNull();
+    await wait(copyMessageMs + 50);
+    expect(screen.queryByText('Link copied')).toBeNull();
+  });
+
+  it('says so when the browser will not let it copy, and points to the address bar', async () => {
+    writeText.mockRejectedValue(new Error('denied'));
+    open('');
+    await copy();
+    expect(screen.getByText(/Couldn’t copy/)).not.toBeNull();
+    expect(screen.queryByText('Link copied')).toBeNull();
+  });
+
+  it('copies a link that opens as the page was, including the delay and sound', async () => {
+    open('?key=4&mode=minor&sound=muted&delay=yes&delaytime=16th&bpm=88');
+    await copy();
+    const link = writeText.mock.calls[0][0];
+    cleanup();
+    open(new URL(link).search);
+    expect(select('Rhythm').value).toBe('eighth');
+    expect(tempo().value).toBe('88');
+    fireEvent.click(button(/^Settings/));
+    expect(select('Sound').value).toBe('muted');
+    expect(select('Time').value).toBe('16th');
   });
 });

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.0] - 2026-12-09
+
+### Added
+
+- A Copy link button beside the settings gear copies a link to the page as it is now (a phone has no easy way to copy the address bar). A short message says it was copied, or that the browser would not allow it.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added
