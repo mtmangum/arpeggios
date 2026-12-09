@@ -1,6 +1,6 @@
 {
   "name": "arpeggio-atlas",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "An interactive guitar arpeggio reference. Sister app to Chord Atlas.",
   "scripts": {
     "dev": "vite --host 127.0.0.1",

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SequenceEvent, TimedSequence } from '../domain';
-import { AudioEngine, SequencePlayer } from '../services';
+import { AudioEngine, AudioStalledError, SequencePlayer } from '../services';
 
 export const audioError =
   'Audio is unavailable. Check that your browser supports Web Audio and allows sound.';
+export const audioStalledMessage = 'The browser stopped the audio. Press Play to start it again.';
 
 export interface PatternPlayback {
   playing: boolean;
@@ -42,6 +43,10 @@ export function usePatternPlayback(): PatternPlayback {
         current.current = null;
         setPlaying(false);
         setActive(null);
+        if (error instanceof AudioStalledError) {
+          setError(audioStalledMessage);
+          return;
+        }
         const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
         setError(audioError + reason);
       };

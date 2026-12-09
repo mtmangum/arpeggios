@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.3.1] - 2026-12-08
+
+### Fixed
+
+- Audio that stopped working after a while in Safari, until the browser was restarted. Every Play now starts on a fresh audio context and closes the previous one, so a stuck or silent context can no longer linger.
+- Playback no longer carries on silently when the browser freezes the audio. The player notices a stalled audio clock, resets the audio, stops, and says "The browser stopped the audio. Press Play to start it again."
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

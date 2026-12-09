@@ -52,10 +52,12 @@ tests/                Theory tests and the boundary test
 
 ### Audio API
 
-- `NoteAudio` (interface): `currentTime`, `prepare()`, `pluck(midi, time)`, `stop()`. `AudioEngine` implements it with Web Audio; tests use a fake.
+- `NoteAudio` (interface): `currentTime`, `prepare()`, `pluck(midi, time)`, `stop()`, and an optional `reset()`. `AudioEngine` implements it with Web Audio; tests use a fake.
+- `AudioEngine.prepare()` builds a fresh `AudioContext` on every Play and closes the previous one. Safari can leave a long-lived context stuck, interrupted, or silent while its clock still runs, and only restarting the browser used to clear it; starting clean makes Stop then Play enough. Pitches are re-rendered for each new context. `reset()` drops the context (used by the stall check below).
 - `renderPluck(midi, sampleRate)`: Karplus-Strong samples, in tune within 8 cents from E2 to E6 (tested). `AudioEngine` renders each pitch once and reuses it.
 - `SequencePlayer(audio).play(sequence, bpm, { onNote, onError })` loops until `stop()`. Notes are handed to the audio clock about 150 ms ahead, so timing does not depend on page timers; timers only drive the highlight. A generation counter cancels stale async steps. Notes more than 100 ms late (a throttled tab) are dropped, not bunched up.
 - `SequencePlayer.update(sequence, bpm)` swaps what is playing without stopping. The old sequence plays on until the next beat of the running grid; the new one starts exactly on it, so the pulse never breaks. A new sequence with no notes (a pattern that doesn't fit the box) plays as rests, and the highlight clears at the boundary. A no-op when stopped. `usePatternPlayback().update` skips calls whose sequence and tempo are already playing, so an unrelated re-render cannot restart the loop. `App` calls it from an effect whenever the sequence or tempo changes; a progression with no plan (a pattern that fits no box of some chord) ends playback.
+- **Stall check.** About once a second the player compares the audio clock with the wall clock. If the audio clock has advanced less than a quarter as much (the browser froze or suspended the audio while the page's timers carried on), it calls `audio.reset()`, stops, and reports `AudioStalledError`; the hook shows "The browser stopped the audio. Press Play to start it again." instead of looking like it is playing in silence.
 - Play works with every position shown (it uses the last box chosen, frets 1–4 at first).
 
 ### Progression API

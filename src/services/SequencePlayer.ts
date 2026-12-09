@@ -1,6 +1,17 @@
 import type { SequenceEvent, TimedSequence } from '../domain';
 import type { NoteAudio } from './NoteAudio';
 
+/** The audio clock stopped advancing while playing: the browser paused or lost the audio. */
+export class AudioStalledError extends Error {
+  constructor() {
+    super('the browser stopped the audio');
+    this.name = 'AudioStalledError';
+  }
+}
+
+/** How often, in milliseconds, the player checks that the audio clock is still running. */
+const stallCheckMs = 1000;
+
 export interface PlaybackHandlers {
   /** Called as each note sounds. `null` means playback ended without a note to show. */
   onNote: (event: SequenceEvent | null) => void;
@@ -37,6 +48,8 @@ interface Run {
   index: number;
   pending?: { sequence: TimedSequence; bpm: number; boundary: number };
   handlers: PlaybackHandlers;
+  /** Wall-clock and audio-clock readings at the last stall check. */
+  watch: { wall: number; audio: number };
 }
 
 export class SequencePlayer {
@@ -99,6 +112,7 @@ export class SequencePlayer {
       loop: 0,
       index: 0,
       handlers,
+      watch: { wall: Date.now(), audio: this.audio.currentTime },
     };
     this.schedule(fail);
   }
@@ -141,6 +155,17 @@ export class SequencePlayer {
     if (!run || run.generation !== this.generation) return;
     try {
       const now = this.audio.currentTime;
+      // The page's timers keep firing even if the browser has frozen the audio, which would look
+      // like playing while silent. Notice it, throw the stuck context away, and say so.
+      const wall = Date.now();
+      const elapsed = (wall - run.watch.wall) / 1000;
+      if (elapsed >= stallCheckMs / 1000) {
+        if (now - run.watch.audio < elapsed * 0.25) {
+          this.audio.reset?.();
+          throw new AudioStalledError();
+        }
+        run.watch = { wall, audio: now };
+      }
       for (;;) {
         const { events } = run.sequence;
         const time = events.length

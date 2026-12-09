@@ -12,7 +12,12 @@ function installFakeAudioContext() {
   const buffers: any[] = [];
   const compressors: any[] = [];
   const destinations: any[] = [];
+  const contexts: any[] = [];
   class FakeAudioContext {
+    constructor() {
+      contexts.push(this);
+    }
+    close = vi.fn().mockResolvedValue(undefined);
     static state = 'running';
     state = FakeAudioContext.state;
     currentTime = 5;
@@ -65,6 +70,7 @@ function installFakeAudioContext() {
   };
   return {
     setState,
+    contexts,
     sources,
     gains,
     buffers,
@@ -184,6 +190,48 @@ describe('AudioEngine', () => {
     vi.stubGlobal('AudioContext', undefined);
     vi.stubGlobal('webkitAudioContext', undefined);
     await expect(new AudioEngine().prepare()).rejects.toThrow('no Web Audio');
+  });
+
+  it('starts every Play on a fresh context and closes the one before, so a stuck one cannot linger', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    await engine.prepare();
+    await engine.prepare();
+    expect(fake.contexts).toHaveLength(3);
+    expect(fake.contexts[0].close).toHaveBeenCalledTimes(1);
+    expect(fake.contexts[1].close).toHaveBeenCalledTimes(1);
+    expect(fake.contexts[2].close).not.toHaveBeenCalled();
+  });
+
+  it('plays on the new context after a restart, rendering pitches again for it', async () => {
+    const engine = await ready();
+    engine.pluck(60, 5.5);
+    await engine.prepare();
+    fake.sources.length = 0;
+    fake.buffers.length = 0;
+    engine.pluck(60, 6);
+    expect(fake.sources).toHaveLength(1);
+    expect(fake.buffers).toHaveLength(1);
+    expect(fake.contexts[1].createBufferSource).toHaveBeenCalled();
+  });
+
+  it('reset drops the context: no clock, no notes, until it is prepared again', async () => {
+    const engine = await ready();
+    engine.reset();
+    expect(fake.contexts[0].close).toHaveBeenCalledTimes(1);
+    expect(engine.currentTime).toBe(0);
+    expect(() => engine.pluck(60, 1)).toThrow('Audio is not ready');
+    expect(() => engine.stop()).not.toThrow();
+    await engine.prepare();
+    expect(engine.currentTime).toBe(5);
+  });
+
+  it('copes with an old Safari whose close() returns nothing, or fails', async () => {
+    const engine = await ready();
+    fake.contexts[0].close = vi.fn(() => undefined);
+    await expect(engine.prepare()).resolves.toBeUndefined();
+    fake.contexts[1].close = vi.fn(() => Promise.reject(new Error('already closed')));
+    await expect(engine.prepare()).resolves.toBeUndefined();
   });
 
   it('stopping before it was ever prepared is harmless', () => {

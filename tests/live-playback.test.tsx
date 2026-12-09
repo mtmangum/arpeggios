@@ -6,13 +6,16 @@ import App from '../src/App';
 const audio = vi.hoisted(() => ({
   plucks: [] as { midi: number; time: number }[],
   stops: 0,
+  resets: 0,
+  /** When set, the audio clock stands still at this time, as when the browser freezes audio. */
+  frozenAt: undefined as number | undefined,
 }));
 
 vi.mock('../src/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/services')>();
   class FakeAudio {
     get currentTime() {
-      return Date.now() / 1000;
+      return audio.frozenAt ?? Date.now() / 1000;
     }
     prepare() {
       return Promise.resolve();
@@ -23,6 +26,9 @@ vi.mock('../src/services', async (importOriginal) => {
     stop() {
       audio.stops++;
     }
+    reset() {
+      audio.resets++;
+    }
   }
   return { ...actual, AudioEngine: FakeAudio };
 });
@@ -30,6 +36,8 @@ vi.mock('../src/services', async (importOriginal) => {
 beforeEach(() => {
   audio.plucks = [];
   audio.stops = 0;
+  audio.resets = 0;
+  audio.frozenAt = undefined;
   vi.useFakeTimers({ now: 1_000_000 });
 });
 afterEach(() => {
@@ -124,6 +132,23 @@ describe('playing through changes', () => {
     const gaps = times.slice(1).map((time, i) => +(time - times[i]).toFixed(3));
     // Eighth notes at 100 bpm: every gap is the same 0.3 s, with no hiccup.
     expect(new Set(gaps)).toEqual(new Set([0.3]));
+  });
+
+  it('says so when the browser stops the audio, and Play brings it back', async () => {
+    await start();
+    await wait(1000);
+    audio.frozenAt = now();
+    await wait(1500);
+    expect(playButton().textContent).toBe('Play');
+    expect(screen.getByRole('alert').textContent).toContain('The browser stopped the audio');
+    expect(audio.resets).toBe(1);
+    audio.frozenAt = undefined;
+    const before = audio.plucks.length;
+    fireEvent.click(playButton());
+    await wait(1500);
+    expect(playButton().textContent).toBe('Stop');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(audio.plucks.length).toBeGreaterThan(before);
   });
 
   it('stops only when Stop is pressed', async () => {

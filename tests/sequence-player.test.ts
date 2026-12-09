@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArpeggioSequence, ArpeggioShape, arpeggioPatterns } from '../src/domain';
-import { SequencePlayer, type NoteAudio } from '../src/services';
+import { AudioStalledError, SequencePlayer, type NoteAudio } from '../src/services';
 import { Chord, Note } from '../src/theory';
 
 const shape = ArpeggioShape.forChord(new Chord(new Note('C'), 'major', 'I'), 1);
@@ -326,5 +326,80 @@ describe('SequencePlayer.update: changing what plays without stopping', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(audio.pluck.mock.calls.length).toBe(count);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('SequencePlayer when the browser stops the audio', () => {
+  /** An audio engine whose clock the test drives by hand. */
+  function manualAudio(withReset = true) {
+    const audio = {
+      time: 5,
+      get currentTime() {
+        return this.time;
+      },
+      prepare: vi.fn<() => Promise<void>>(() => Promise.resolve()),
+      pluck: vi.fn(),
+      stop: vi.fn(),
+      reset: vi.fn(),
+    };
+    if (!withReset) delete (audio as { reset?: unknown }).reset;
+    return audio;
+  }
+
+  it('notices a frozen audio clock, resets the audio, and reports it instead of looking like playing', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = manualAudio();
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    expect(player.playing).toBe(true);
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(h.onError).toHaveBeenCalledTimes(1);
+    expect(h.onError.mock.calls[0][0]).toBeInstanceOf(AudioStalledError);
+    expect(audio.reset).toHaveBeenCalledTimes(1);
+    expect(player.playing).toBe(false);
+    expect(h.onNote).toHaveBeenLastCalledWith(null);
+    // Nothing keeps running afterwards.
+    const plucked = audio.pluck.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(audio.pluck.mock.calls.length).toBe(plucked);
+    expect(h.onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('catches a clock that runs for a while and then freezes', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = manualAudio();
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    for (let i = 0; i < 40; i++) {
+      audio.time += 0.1; // a healthy 1x clock
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(h.onError).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500); // now the clock stops
+    expect(h.onError).toHaveBeenCalledTimes(1);
+    expect(h.onError.mock.calls[0][0]).toBeInstanceOf(AudioStalledError);
+  });
+
+  it('leaves a healthy clock alone, however long it plays', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = fakeAudio();
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.onError).not.toHaveBeenCalled();
+    expect(player.playing).toBe(true);
+    player.stop();
+  });
+
+  it('still reports a stall when the audio engine has no reset', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const player = new SequencePlayer(manualAudio(false));
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(h.onError).toHaveBeenCalledTimes(1);
   });
 });
