@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here.
 
+## [0.6.0] - 2026-12-09
+
+### Added
+
+- Standard notation beside the tab: a treble staff with a key signature, accidentals that carry through the bar, 4/4, beamed eighths, sixteenths and triplets, and a closing repeat sign. The sounding note is highlighted while playing, and the chord names of a progression sit above their bars. Guitar music is written an octave above where it sounds, and a note under the staff says so.
+- The glyphs come from the Bravura music font (SIL Open Font License); the licence is in `licenses/`, and `scripts/extract-notation-glyphs.py` regenerates them.
+
+### Changed
+
+- The tab and the staff are cards of the same style and the same height (158 px, content centred), side by side; below 900 px they stack. A long pattern scrolls the staff sideways instead of squeezing it.
+
 ## [0.5.3] - 2026-12-08
 
 ### Changed

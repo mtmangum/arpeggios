@@ -299,3 +299,36 @@ describe('scale switch on narrow screens', () => {
     expect(minor.getAttribute('aria-pressed')).toBe('true');
   });
 });
+
+describe('notation under the tab', () => {
+  const staff = () => screen.getByRole('img', { name: /standard notation/i });
+
+  it('shows the tab and the staff side by side, with the chord named above the staff', () => {
+    render(<App />);
+    const pair = document.querySelector('.readout-pair')!;
+    expect(pair.contains(screen.getByLabelText('Tab'))).toBe(true);
+    expect(pair.contains(staff())).toBe(true);
+    expect(pair.querySelector('.notation-label')?.textContent).toBe('C');
+  });
+
+  it('writes the key signature for the chosen key and follows a pattern change', () => {
+    render(<App />);
+    const before = staff().getAttribute('aria-label');
+    fireEvent.click(screen.getByRole('button', { name: 'G' }));
+    expect(staff().getAttribute('aria-label')).not.toBe(before);
+    const rhythm = screen.getByRole('combobox', { name: 'Rhythm' });
+    fireEvent.change(rhythm, { target: { value: 'quarter' } });
+    const count = Number(
+      document.querySelector('.pattern-readout .hint')?.textContent?.match(/^(\d+) notes/)?.[1],
+    );
+    expect(count).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.notation g.note')).toHaveLength(count);
+  });
+
+  it('labels each chord of a progression above the staff', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Progression' }));
+    const labels = [...document.querySelectorAll('.notation-label')].map((l) => l.textContent);
+    expect(labels).toEqual(['C', 'F', 'G']);
+  });
+});

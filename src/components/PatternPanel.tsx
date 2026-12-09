@@ -1,4 +1,5 @@
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
+import { NotationView } from './notation/NotationView';
 import { TempoControl } from './TempoControl';
 import { arpeggioPatterns, subdivisions, type Subdivision, type TimedSequence } from '../domain';
 
@@ -80,8 +81,11 @@ export function PatternReadout({
   tempo,
   playback,
   emptyMessage,
+  fifths,
 }: {
   sequence?: TimedSequence;
+  /** The key signature to notate in: sharps (positive) or flats (negative). */
+  fifths: number;
   tempo: number;
   playback: PatternPlayback;
   emptyMessage: string;
@@ -102,9 +106,18 @@ export function PatternReadout({
             beats · {sequence.durationSeconds(tempo).toFixed(1)} s at {tempo} bpm, then it loops
             {playback.playing && ' · change anything and it carries on'}
           </p>
-          <pre className="tab" aria-label="Tab">
-            {sequence.toTab()}
-          </pre>
+          <div className="readout-pair">
+            <pre className="tab" aria-label="Tab">
+              {sequence.toTab()}
+            </pre>
+            <NotationView
+              events={sequence.events}
+              fifths={fifths}
+              labels={sequence.partLabels}
+              active={playback.active?.index}
+            />
+          </div>
+          <p className="hint notation-note">Written an octave above where the guitar sounds.</p>
           <p className="chord-notes">
             {sequence.events.map((e) => e.note.tone.note.name).join(' ')}
           </p>

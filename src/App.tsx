@@ -14,6 +14,7 @@ import {
   ProgressionPlan,
   areaStarts,
   arpeggioPatterns,
+  keySignature,
   defaultSpan,
   type Subdivision,
   type TimedSequence,
@@ -227,6 +228,7 @@ export default function App() {
           tempo={tempo}
           playback={playback}
           emptyMessage={emptyMessage}
+          fifths={keySignature(key)}
         />
       </section>
       <footer className="site-footer">

@@ -37,6 +37,8 @@ export interface TimedSequence {
   readonly totalBeats: number;
   durationSeconds(bpm: number): number;
   toTab(labels?: readonly string[]): string;
+  /** What to call each part of the sequence (the chords of a progression), if it has parts. */
+  readonly partLabels?: readonly string[];
 }
 
 /**
@@ -132,6 +134,10 @@ export class ArpeggioSequence implements TimedSequence {
     if (pattern.direction === 'down') return up.reverse();
     if (pattern.direction === 'updown') return [...up, ...up.slice(1, -1).reverse()];
     return up;
+  }
+
+  get partLabels(): readonly string[] {
+    return [this.shape.chord.name];
   }
 
   get totalBeats(): number {

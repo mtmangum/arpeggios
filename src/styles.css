@@ -1169,6 +1169,78 @@ h2 {
 .pattern-readout .hint {
   margin: 8px 0 0;
 }
+/* The tab and the staff sit side by side; the tab keeps the width its text needs (up to half),
+   the staff takes the rest and scrolls. They stack on narrower screens. A tab is always six
+   lines, but a staff runs from 69 to 160 px tall depending on the notes, so both cards share a
+   height that fits 99% of patterns (136 px of staff plus the card padding), with their content
+   centred. The rare staff that is taller makes the row taller; side by side the row stretches
+   the cards to match, and stacked they simply grow. */
+.readout-pair {
+  --card-height: 158px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin: 8px 0 0;
+}
+.pattern-readout .readout-pair .tab {
+  flex: 0 1 auto;
+  max-width: 50%;
+  margin: 0;
+  min-height: var(--card-height);
+  display: grid;
+  align-content: center;
+}
+.readout-pair .notation-scroll {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--card-height);
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+/* Keep the staff at its natural size so a long pattern scrolls instead of being squeezed. */
+.readout-pair .notation {
+  flex: none;
+}
+@media (max-width: 900px) {
+  .readout-pair {
+    flex-direction: column;
+  }
+  .pattern-readout .readout-pair .tab {
+    max-width: none;
+  }
+  .readout-pair .notation-scroll {
+    flex: none;
+  }
+}
+.notation-scroll {
+  overflow-x: auto;
+  margin: 8px 0 0;
+  /* The same card as the tab beside it. */
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--subtle);
+}
+.notation {
+  display: block;
+  max-width: none;
+  color: var(--ink);
+}
+.notation .staff {
+  opacity: 0.7;
+}
+.notation .note.is-active {
+  color: var(--accent);
+}
+.notation-label {
+  fill: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.pattern-readout .notation-note {
+  margin: 6px 0 0;
+}
 .pattern-readout .tab {
   margin: 8px 0;
   padding: 10px 12px;

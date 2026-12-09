@@ -73,6 +73,10 @@ export class ProgressionSequence implements TimedSequence {
     this.barStarts = barStarts;
   }
 
+  get partLabels(): readonly string[] {
+    return this.steps.map((step) => step.chord.name);
+  }
+
   get totalBeats(): number {
     return this.steps.length * this.beatsPerChord;
   }
