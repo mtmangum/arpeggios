@@ -3,3 +3,4 @@ export * from './NoteAudio';
 export * from './SequencePlayer';
 export * from './pluckSynth';
 export * from './voices';
+export * from './delay';

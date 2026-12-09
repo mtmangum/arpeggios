@@ -471,18 +471,11 @@ h2 {
 .detail {
   display: flex;
   flex-direction: column;
-  padding: 16px;
-  text-align: center;
+  padding: 14px 16px 12px;
 }
 .detail > .diagram {
   width: 175px;
   flex-shrink: 0;
-}
-.eyebrow {
-  font-size: 12px;
-  letter-spacing: 1px;
-  font-weight: 650;
-  color: var(--muted);
 }
 .selected-heading {
   display: flex;
@@ -1007,6 +1000,8 @@ h2 {
 .fretboard-panel .section-heading {
   flex-wrap: wrap;
   row-gap: 4px;
+  /* The gear is taller than the title; keep it from making the heading row taller. */
+  margin-block: -8px 12px;
 }
 .fretboard-panel .tone-legend {
   margin: 0;
@@ -1128,9 +1123,18 @@ h2 {
 
 /* Selected chord card */
 .detail .chord-function {
-  margin: 2px 0 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
   font-size: 13px;
   color: var(--muted);
+}
+.detail .chord-name {
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  color: var(--ink);
 }
 .tone-list {
   list-style: none;
@@ -1160,13 +1164,18 @@ h2 {
   stroke-width: 3;
   filter: drop-shadow(0 0 6px rgb(255 255 255 / 0.9));
 }
+.toggle-button {
+  padding: 0 14px;
+  font-size: 14px;
+}
 .play-button {
   min-width: 5em;
   padding: 0 18px;
   font-size: 14px;
   font-weight: 650;
 }
-.play-button[aria-pressed='true'] {
+.play-button[aria-pressed='true'],
+.toggle-button[aria-pressed='true'] {
   color: var(--on-accent);
   background: var(--solid-accent);
   border-color: var(--accent);
@@ -1181,6 +1190,73 @@ h2 {
   margin-block: -8px;
 }
 
+/* The settings gear in the neck card's heading, and the popover of effects under it. */
+.effects-menu {
+  position: relative;
+  margin-left: auto;
+}
+.gear-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.gear-button[aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--selected);
+}
+.gear-button.is-active,
+.gear-button.is-active[aria-expanded='true'] {
+  color: var(--on-accent);
+  background: var(--solid-accent);
+  border-color: var(--accent);
+}
+.gear-button.is-active:hover {
+  background: var(--solid-hover);
+}
+.effects-popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 10;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 220px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.effects-popover.is-open {
+  display: flex;
+}
+
+.effects-popover hr {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.effects-popover label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.effects-popover input[type='range'] {
+  width: 110px;
+  accent-color: var(--accent);
+}
+
 /* Clickable neck: only the hit areas take the pointer; notes, wires, and strings pass it through. */
 .fretboard * {
   pointer-events: none;
@@ -1189,6 +1265,11 @@ h2 {
   pointer-events: all;
   fill: transparent;
   cursor: pointer;
+}
+.fretboard .window.region {
+  fill-opacity: 0.05;
+  stroke-opacity: 0.4;
+  stroke-width: 1;
 }
 .fretboard .window.preview {
   fill-opacity: 0.08;

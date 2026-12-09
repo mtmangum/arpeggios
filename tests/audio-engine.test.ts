@@ -50,6 +50,8 @@ function installFakeAudioContext() {
       sources.push(source);
       return source;
     });
+    createDelay = vi.fn(() => ({ ...fakeNode(), delayTime: { value: 0 } }));
+    createBiquadFilter = vi.fn(() => ({ ...fakeNode(), type: '', frequency: { value: 0 } }));
     createGain = vi.fn(() => {
       const gain = {
         ...fakeNode(),
@@ -87,6 +89,7 @@ async function ready() {
   await engine.prepare();
   fake.sources.length = 0;
   fake.buffers.length = 0;
+  fake.gains.length = 0; // the delay bus's gains, built with the context
   return engine;
 }
 beforeEach(() => {

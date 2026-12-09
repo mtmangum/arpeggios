@@ -4,6 +4,28 @@ import { ArpeggioSequence, SequenceEvent, renderTab, type TimedSequence } from '
 import { ArpeggioShape, defaultSpan } from './ArpeggioShape';
 import { Fretboard, type FretNote } from './Fretboard';
 
+/** The box starts a plan may use: `min` to `max` inclusive. */
+export interface StartRange {
+  readonly min: number;
+  readonly max: number;
+}
+
+/** How many frets either side of a clicked start the hand may roam, in "keep it near here". */
+export const areaReach = 2;
+
+/**
+ * The area chosen by clicking the neck at a box start: every start within `areaReach` frets of
+ * it, kept inside the neck. Boxes starting here lie within frets `min` to `max + span - 1`.
+ */
+export function areaStarts(
+  start: number,
+  fretboard = new Fretboard(),
+  span = defaultSpan,
+): StartRange {
+  const last = fretboard.fretCount - span + 1;
+  return { min: Math.max(1, start - areaReach), max: Math.min(last, start + areaReach) };
+}
+
 /** One chord of the progression with the box and notes chosen for it. */
 export interface PlanStep {
   readonly chord: Chord;
@@ -103,19 +125,25 @@ export class ProgressionPlan {
     beatsPerChord = 4,
     fretboard = new Fretboard(),
     span = defaultSpan,
+    starts?: StartRange,
   ): ProgressionPlan {
     const chords = progression.chords;
     if (chords.length === 0) throw new Error('A progression needs at least one chord');
-    const lastStart = fretboard.fretCount - span + 1;
-    // Only boxes where the pattern can be played at all are candidates.
+    const lastStart = Math.min(fretboard.fretCount - span + 1, starts?.max ?? Infinity);
+    const firstStart = Math.max(1, starts?.min ?? 1);
+    // Only boxes where the pattern can be played at all are candidates, and with `starts` only
+    // those inside that range, so the whole loop stays in one area of the neck.
     const candidates = chords.map((chord) => {
       const found: ArpeggioSequence[] = [];
-      for (let start = 1; start <= lastStart; start++) {
+      for (let start = firstStart; start <= lastStart; start++) {
         const shape = ArpeggioShape.forChord(chord, start, fretboard, span);
         const sequence = ArpeggioSequence.build(shape, pattern, subdivision, beatsPerChord);
         if (sequence.events.length > 0) found.push(sequence);
       }
-      if (found.length === 0) throw new Error(`The pattern does not fit any box of ${chord.name}`);
+      if (found.length === 0)
+        throw new Error(
+          `The pattern does not fit any box of ${chord.name}${starts ? ' in that area' : ''}`,
+        );
       return found;
     });
     const cost = ProgressionPlan.transitionCost;

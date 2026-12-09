@@ -1,0 +1,185 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  AudioEngine,
+  defaultDivision,
+  delayDivisions,
+  delaySettings,
+  divisionById,
+  maxDelaySeconds,
+  maxFeedback,
+} from '../src/services';
+
+describe('delay settings', () => {
+  it('looks divisions up by id, falling back to the dotted eighth', () => {
+    expect(new Set(delayDivisions.map((d) => d.id)).size).toBe(delayDivisions.length);
+    expect(delayDivisions.every((d) => d.beats > 0)).toBe(true);
+    expect(divisionById('quarter').label).toBe('1/4');
+    expect(divisionById('nope')).toBe(defaultDivision);
+    expect(defaultDivision.id).toBe('dotted-8th');
+  });
+
+  it('times the echo as a note value of the tempo', () => {
+    expect(delaySettings('quarter', 120, 0.4, 0.3)?.seconds).toBeCloseTo(0.5);
+    expect(delaySettings('8th', 120, 0.4, 0.3)?.seconds).toBeCloseTo(0.25);
+    expect(delaySettings('dotted-8th', 100, 0.4, 0.3)?.seconds).toBeCloseTo(0.45);
+    expect(delaySettings('16th', 100, 0.4, 0.3)?.seconds).toBeCloseTo(0.15);
+  });
+
+  it('has no settings when the tempo is unusable', () => {
+    expect(delaySettings('8th', 0, 0.4, 0.3)).toBeUndefined();
+    expect(delaySettings('8th', Number.NaN, 0.4, 0.3)).toBeUndefined();
+  });
+
+  it('keeps every echo inside the delay line and the feedback below runaway', () => {
+    for (const division of delayDivisions) {
+      for (const bpm of [40, 100, 220]) {
+        const settings = delaySettings(division.id, bpm, 5, 5);
+        if (!settings) continue;
+        expect(settings.seconds).toBeGreaterThan(0);
+        expect(settings.seconds).toBeLessThanOrEqual(maxDelaySeconds);
+        expect(settings.feedback).toBeLessThanOrEqual(maxFeedback);
+        expect(settings.feedback).toBeLessThan(1);
+        expect(settings.mix).toBe(1);
+      }
+    }
+    expect(delaySettings('8th', 100, -1, -1)).toMatchObject({ feedback: 0, mix: 0 });
+    expect(delaySettings('8th', 100, Number.NaN, Number.NaN)).toMatchObject({
+      feedback: 0,
+      mix: 0,
+    });
+  });
+});
+
+function installFakeContext() {
+  const made: Record<string, any[]> = { gain: [], delay: [], filter: [], compressor: [] };
+  const param = () => ({
+    value: 0,
+    cancelScheduledValues: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+  });
+  const base = () => ({ connect: vi.fn((next: unknown) => next), disconnect: vi.fn() });
+  const destination = base();
+  class FakeAudioContext {
+    state = 'running';
+    currentTime = 5;
+    sampleRate = 8000;
+    destination = destination;
+    close = vi.fn().mockResolvedValue(undefined);
+    resume = vi.fn().mockResolvedValue(undefined);
+    createDynamicsCompressor = () => {
+      const node = {
+        ...base(),
+        threshold: param(),
+        knee: param(),
+        ratio: param(),
+        attack: param(),
+        release: param(),
+      };
+      made.compressor.push(node);
+      return node;
+    };
+    createBuffer = () => ({ copyToChannel: vi.fn() });
+    createBufferSource = () => ({ ...base(), start: vi.fn(), stop: vi.fn() });
+    createGain = () => {
+      const node = { ...base(), gain: param() };
+      made.gain.push(node);
+      return node;
+    };
+    createDelay = vi.fn((max: number) => {
+      const node = { ...base(), maxDelay: max, delayTime: param() };
+      made.delay.push(node);
+      return node;
+    });
+    createBiquadFilter = () => {
+      const node = { ...base(), type: '', frequency: param() };
+      made.filter.push(node);
+      return node;
+    };
+  }
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  return { made, destination };
+}
+
+describe('AudioEngine delay', () => {
+  let fake: ReturnType<typeof installFakeContext>;
+  beforeEach(() => {
+    fake = installFakeContext();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The bus's nodes: send, wet, and feedback gains, the delay line, and its tone filter. */
+  const bus = () => {
+    const [send, feedback, wet] = fake.made.gain;
+    return { send, feedback, wet, delay: fake.made.delay[0], tone: fake.made.filter[0] };
+  };
+
+  it('taps the compressor into a delay line whose echoes go to the speakers and back round', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    const { send, feedback, wet, delay, tone } = bus();
+    expect(fake.made.compressor[0].connect).toHaveBeenCalledWith(fake.destination);
+    expect(fake.made.compressor[0].connect).toHaveBeenCalledWith(send);
+    expect(send.connect).toHaveBeenCalledWith(delay);
+    expect(delay.connect).toHaveBeenCalledWith(wet);
+    expect(wet.connect).toHaveBeenCalledWith(fake.destination);
+    expect(delay.connect).toHaveBeenCalledWith(tone);
+    expect(tone.connect).toHaveBeenCalledWith(feedback);
+    expect(feedback.connect).toHaveBeenCalledWith(delay);
+    expect(tone.type).toBe('lowpass');
+    expect(delay.maxDelay).toBeGreaterThanOrEqual(maxDelaySeconds);
+  });
+
+  it('is silent until switched on: nothing is sent to the delay line', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    expect(bus().send.gain.value).toBe(0);
+  });
+
+  it('applies settings at once, and turning off stops feeding new notes in', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    engine.setDelay({ seconds: 0.45, feedback: 0.5, mix: 0.3 });
+    const { send, feedback, wet, delay } = bus();
+    expect(send.gain.value).toBe(1);
+    expect(delay.delayTime.value).toBe(0.45);
+    expect(feedback.gain.value).toBe(0.5);
+    expect(wet.gain.value).toBe(0.3);
+    engine.setDelay({ seconds: 0.2, feedback: 0.6, mix: 0.4 });
+    expect(delay.delayTime.value).toBe(0.2);
+    engine.setDelay(undefined);
+    expect(send.gain.value).toBe(0);
+    expect(feedback.gain.value).toBe(0.6); // echoes already out still decay
+  });
+
+  it('remembers the settings across the fresh context built on each Play, and before the first', async () => {
+    const engine = new AudioEngine();
+    engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 }); // before any audio exists
+    await engine.prepare();
+    expect(bus().delay.delayTime.value).toBe(0.3);
+    fake.made.gain.length = 0;
+    fake.made.delay.length = 0;
+    fake.made.filter.length = 0;
+    await engine.prepare();
+    expect(bus().send.gain.value).toBe(1);
+    expect(bus().wet.gain.value).toBe(0.25);
+  });
+
+  it('fades the echoes out on a hard stop, but leaves them to ring on release', async () => {
+    const engine = new AudioEngine();
+    await engine.prepare();
+    engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
+    const { wet } = bus();
+    engine.release();
+    expect(wet.gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+    engine.stop();
+    expect(wet.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, expect.any(Number));
+  });
+
+  it('is harmless to set before audio exists, or to stop with no context', () => {
+    const engine = new AudioEngine();
+    expect(() => engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 })).not.toThrow();
+    expect(() => engine.setDelay(undefined)).not.toThrow();
+    expect(() => engine.stop()).not.toThrow();
+  });
+});

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { ChordPalette, type Extension } from './components/ChordPalette';
-import { ArpeggioPositionControl, type PositionChoice } from './components/ArpeggioPositionControl';
 import { FretboardLegend, FretboardView } from './components/FretboardView';
+import { EffectsMenu } from './components/EffectsMenu';
 import { PatternControls, PatternReadout } from './components/PatternPanel';
 import { KeyControls, type View } from './components/KeyControls';
 import { ProgressionPanel } from './components/ProgressionPanel';
@@ -12,7 +12,9 @@ import {
   ArpeggioSequence,
   ArpeggioShape,
   ProgressionPlan,
+  areaStarts,
   arpeggioPatterns,
+  defaultSpan,
   type Subdivision,
   type TimedSequence,
 } from './domain';
@@ -22,6 +24,9 @@ function describeBox(shape: ArpeggioShape): string {
   const { window } = shape;
   return `Frets ${window.start}–${window.end}${window.includesOpen ? ' plus open strings' : ''}`;
 }
+
+/** Which box of the neck to show and play: every position, or the one starting at this fret. */
+type PositionChoice = number | 'all';
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('major');
@@ -34,10 +39,12 @@ export default function App() {
   const [view, setView] = useState<View>('chord');
   const [progressionIndex, setProgressionIndex] = useState(0);
   const [focusStep, setFocusStep] = useState(0);
+  /** In progression view: the start the neck was clicked at, to keep every box near it. */
+  const [area, setArea] = useState<number | null>(null);
   const [patternId, setPatternId] = useState(arpeggioPatterns[0].id);
   const [subdivision, setSubdivision] = useState<Subdivision>('eighth');
   const [tempo, setTempo] = useState(100);
-  const playback = usePatternPlayback();
+  const playback = usePatternPlayback(tempo);
 
   const key = useMemo(() => new MusicalKey(keyIndex, mode), [keyIndex, mode]);
   const chords = useMemo(
@@ -60,14 +67,25 @@ export default function App() {
 
   // A progression: the cheapest path of boxes through the chords, built only when it is in view.
   const progressions = useMemo(() => Progression.forKey(key, extension), [key, extension]);
+  const starts = useMemo(() => (area === null ? undefined : areaStarts(area)), [area]);
   const plan = useMemo(() => {
     if (view !== 'progression') return undefined;
     try {
-      return ProgressionPlan.build(progressions[progressionIndex], pattern, subdivision);
+      return ProgressionPlan.build(
+        progressions[progressionIndex],
+        pattern,
+        subdivision,
+        undefined,
+        undefined,
+        undefined,
+        starts,
+      );
     } catch {
       return undefined;
     }
-  }, [view, progressions, progressionIndex, pattern, subdivision]);
+  }, [view, progressions, progressionIndex, pattern, subdivision, starts]);
+  /** The frets the chosen area covers, for the neck and the messages. */
+  const region = starts && { start: starts.min, end: starts.max + defaultSpan - 1 };
 
   const sequence: TimedSequence | undefined = view === 'chord' ? chordSequence : plan?.sequence;
   const { playing, active, update, stop } = playback;
@@ -100,20 +118,34 @@ export default function App() {
     return [outgoing?.seventh, incoming?.third].filter((note) => !!note);
   }, [plan, inProgression, stepIndex]);
 
-  const choosePosition = (choice: PositionChoice) => {
-    setPosition(choice);
-    if (choice !== 'all') setLastBox(choice);
+  // Clicking the neck starts a box there; clicking the box that is already chosen goes back to
+  // showing every position.
+  const choosePosition = (start: number) => {
+    if (position === start) {
+      setPosition('all');
+      return;
+    }
+    setPosition(start);
+    setLastBox(start);
   };
 
+  // In a progression the click chooses an area rather than a box: every chord's box is then
+  // picked inside it. Clicking the chosen area again lets the app choose freely.
+  const chooseArea = (start: number) => setArea((now) => (now === start ? null : start));
+
   const summary = inProgression
-    ? `${describeBox(step.shape)} · boxes chosen to keep your hand close · rings mark the guide tones`
+    ? region
+      ? `${describeBox(step.shape)} · every box kept within frets ${region.start}–${region.end} · click the area again to let the app choose · rings mark the guide tones`
+      : `${describeBox(step.shape)} · boxes chosen to keep your hand close · rings mark the guide tones · click the neck to keep them in one area`
     : position === 'all'
       ? `Every position shown · Play uses ${describeBox(playShape).toLowerCase()} · click a fret to start a box`
-      : `${describeBox(playShape)} · ${playShape.notes.length} notes in this box`;
+      : `${describeBox(playShape)} · ${playShape.notes.length} notes in this box · click it again to show every position`;
 
   const emptyMessage =
     view === 'progression'
-      ? 'This pattern doesn’t fit every chord of the progression. Try another pattern.'
+      ? region
+        ? `This pattern doesn’t fit every chord within frets ${region.start}–${region.end}. Click the area again to let the app choose, or try another pattern.`
+        : 'This pattern doesn’t fit every chord of the progression. Try another pattern.'
       : 'This pattern needs notes this box doesn’t have (a whole chord, or the right strings), so it doesn’t fit here. Try another position or pattern.';
 
   return (
@@ -159,11 +191,9 @@ export default function App() {
       <section className="panel fretboard-panel" aria-labelledby="fretboard-title">
         <div className="section-heading">
           <h2 id="fretboard-title">{chord.name} across the neck</h2>
+          <EffectsMenu playback={playback} />
         </div>
-        <div className="pattern-controls" role="group" aria-label="Box, pattern, and playback">
-          {view === 'chord' && (
-            <ArpeggioPositionControl value={position} onChange={choosePosition} />
-          )}
+        <div className="pattern-controls" role="group" aria-label="Pattern and playback">
           <PatternControls
             sequence={sequence}
             patternId={patternId}
@@ -182,7 +212,15 @@ export default function App() {
           shape={shape}
           active={playback.active?.note}
           marked={marked}
-          onSelectPosition={view === 'chord' ? choosePosition : undefined}
+          onSelectPosition={view === 'chord' ? choosePosition : chooseArea}
+          {...(view === 'progression' && {
+            chosenStart: area,
+            region,
+            previewWindow: (start: number) => {
+              const range = areaStarts(start);
+              return { start: range.min, end: range.max + defaultSpan - 1 };
+            },
+          })}
         />
         <PatternReadout
           sequence={sequence}

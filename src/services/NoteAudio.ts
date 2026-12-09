@@ -1,3 +1,4 @@
+import type { DelaySettings } from './delay';
 import type { GuitarVoice } from './voices';
 
 /** Contract between the sequencer and a sound source, independent of the browser audio engine. */
@@ -10,6 +11,11 @@ export interface NoteAudio {
   pluck(midi: number, time: number): void;
   /** Changes the sound of notes plucked from now on; notes already sounding are left alone. */
   setVoice?(voice: GuitarVoice): void;
+  /**
+   * Sets the echo effect, or turns it off with `undefined`. Takes hold at once, including while
+   * playing. Echoes already in the delay line carry on when it is turned off. Optional.
+   */
+  setDelay?(delay: DelaySettings | undefined): void;
   /**
    * Cancels notes that have not started sounding yet but lets the ones already sounding ring out
    * to their natural end, as when a player stops picking. Optional; without it, `stop` is used.

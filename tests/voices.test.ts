@@ -89,10 +89,9 @@ describe('distortionCurve', () => {
 
 function installFakeContext() {
   const nodes: Record<string, any[]> = Object.fromEntries(
-    ['destination', 'compressor', 'buffer', 'source', 'gain', 'shaper', 'filter'].map((k) => [
-      k,
-      [],
-    ]),
+    ['destination', 'compressor', 'buffer', 'source', 'gain', 'shaper', 'filter', 'delay'].map(
+      (k) => [k, []],
+    ),
   );
   const track = (kind: string, node: any) => {
     nodes[kind].push(node);
@@ -126,6 +125,7 @@ function installFakeContext() {
     createBufferSource = () =>
       track('source', { ...base(), buffer: null, start: vi.fn(), stop: vi.fn(), onended: null });
     createGain = () => track('gain', { ...base(), gain: param() });
+    createDelay = () => track('delay', { ...base(), delayTime: param() });
     createWaveShaper = () => track('shaper', { ...base(), curve: null, oversample: 'none' });
     createBiquadFilter = () => track('filter', { ...base(), type: '', frequency: param() });
   }
@@ -145,7 +145,8 @@ describe('AudioEngine voices', () => {
     await engine.prepare();
     nodes.source.length = 0;
     nodes.buffer.length = 0;
-    nodes.gain.length = 0;
+    nodes.gain.length = 0; // the delay bus's nodes come with the context
+    nodes.filter.length = 0;
     return engine;
   }
 

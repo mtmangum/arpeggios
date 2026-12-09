@@ -1,6 +1,15 @@
 import type { NoteAudio } from './NoteAudio';
 import { renderPluck } from './pluckSynth';
+import { maxDelaySeconds, type DelaySettings } from './delay';
 import { defaultVoice, distortionCurve, type GuitarVoice } from './voices';
+
+/** The echo effect: a tap off the compressor, delayed, filtered, fed back, and mixed in. */
+interface DelayBus {
+  send: GainNode;
+  delay: DelayNode;
+  feedback: GainNode;
+  wet: GainNode;
+}
 
 interface Voice {
   source: AudioBufferSourceNode;
@@ -22,6 +31,8 @@ export class AudioEngine implements NoteAudio {
   /** One amp per driven voice, built on first use and shared by all its notes. */
   private amps = new Map<string, AudioNode>();
   private voice: GuitarVoice = defaultVoice;
+  private bus?: DelayBus;
+  private echo?: DelaySettings;
 
   get currentTime(): number {
     return this.context?.currentTime ?? 0;
@@ -53,6 +64,7 @@ export class AudioEngine implements NoteAudio {
     this.voices.clear();
     this.buffers.clear();
     this.amps.clear();
+    this.bus = undefined;
     this.context = undefined;
     this.output = undefined;
     // Older Safari returns nothing from close(), so do not assume a promise.
@@ -73,6 +85,7 @@ export class AudioEngine implements NoteAudio {
     compressor.attack.value = 0.003;
     compressor.release.value = 0.15;
     compressor.connect(context.destination);
+    this.bus = this.createDelayBus(context, compressor);
     this.output = compressor;
     this.context = context;
     // Playing one silent sample inside the gesture is what unlocks Safari (and older iOS).
@@ -81,6 +94,46 @@ export class AudioEngine implements NoteAudio {
     silent.connect(context.destination);
     silent.start(0);
     return context;
+  }
+
+  /** Takes hold at once; `undefined` stops feeding new notes in, so echoes already out fade away. */
+  setDelay(delay: DelaySettings | undefined): void {
+    this.echo = delay;
+    this.applyDelay();
+  }
+
+  /**
+   * Wires the echo: compressor -> send -> delay -> wet -> speakers, with the delay's output
+   * also dulled by a low-pass and fed back into itself, so each repeat is darker than the last.
+   */
+  private createDelayBus(context: AudioContext, source: AudioNode): DelayBus {
+    const send = context.createGain();
+    const delay = context.createDelay(maxDelaySeconds);
+    const tone = context.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 3500;
+    const feedback = context.createGain();
+    const wet = context.createGain();
+    source.connect(send);
+    send.connect(delay);
+    delay.connect(wet);
+    wet.connect(context.destination);
+    delay.connect(tone);
+    tone.connect(feedback);
+    feedback.connect(delay);
+    const bus = { send, delay, feedback, wet };
+    this.applyDelay(bus);
+    return bus;
+  }
+
+  private applyDelay(bus = this.bus): void {
+    if (!bus) return;
+    const echo = this.echo;
+    bus.send.gain.value = echo ? 1 : 0;
+    if (!echo) return;
+    bus.delay.delayTime.value = echo.seconds;
+    bus.feedback.gain.value = echo.feedback;
+    bus.wet.gain.value = echo.mix;
   }
 
   /** Takes hold on the next note: notes already scheduled or ringing keep the sound they had. */
@@ -109,6 +162,14 @@ export class AudioEngine implements NoteAudio {
 
   stop(): void {
     this.silence(() => true);
+    // Echoes still in the delay line stop with the notes.
+    const wet = this.bus?.wet.gain;
+    const now = this.context?.currentTime;
+    if (wet && now !== undefined) {
+      wet.cancelScheduledValues(now);
+      wet.setValueAtTime(wet.value, now);
+      wet.linearRampToValueAtTime(0, now + fadeOutSeconds);
+    }
   }
 
   /**

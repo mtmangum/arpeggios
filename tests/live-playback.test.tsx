@@ -7,6 +7,7 @@ const audio = vi.hoisted(() => ({
   plucks: [] as { midi: number; time: number }[],
   stops: 0,
   resets: 0,
+  delays: [] as ({ seconds: number; feedback: number; mix: number } | undefined)[],
   /** When set, the audio clock stands still at this time, as when the browser freezes audio. */
   frozenAt: undefined as number | undefined,
 }));
@@ -29,6 +30,9 @@ vi.mock('../src/services', async (importOriginal) => {
     reset() {
       audio.resets++;
     }
+    setDelay(delay: { seconds: number; feedback: number; mix: number } | undefined) {
+      audio.delays.push(delay);
+    }
   }
   return { ...actual, AudioEngine: FakeAudio };
 });
@@ -37,6 +41,7 @@ beforeEach(() => {
   audio.plucks = [];
   audio.stops = 0;
   audio.resets = 0;
+  audio.delays = [];
   audio.frozenAt = undefined;
   vi.useFakeTimers({ now: 1_000_000 });
 });
@@ -49,6 +54,7 @@ const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 const button = (name: string) => screen.getByRole('button', { name });
 const playButton = () => document.querySelector<HTMLButtonElement>('.play-button')!;
 const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+const neck = (fret: number) => document.querySelector(`.fretboard .hit[data-fret="${fret}"]`)!;
 const tempo = () => screen.getByRole('spinbutton', { name: 'Tempo' });
 const pitchClasses = (since: number) =>
   new Set(audio.plucks.filter((p) => p.time > since).map((p) => p.midi % 12));
@@ -65,6 +71,30 @@ async function start() {
   expect(playButton().textContent).toBe('Stop');
   stopsAtStart = audio.stops;
 }
+
+describe('delay while playing', () => {
+  it('follows the tempo and the controls without stopping', async () => {
+    await start();
+    const last = () => audio.delays[audio.delays.length - 1];
+    expect(last()).toBeUndefined(); // off to begin with
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(button('Delay'));
+    expect(last()?.seconds).toBeCloseTo(0.45); // the dotted eighth it starts on, at 100 bpm
+    fireEvent.change(select('Time'), { target: { value: 'quarter' } });
+    expect(last()?.seconds).toBeCloseTo(0.6); // a quarter note at 100 bpm
+    fireEvent.change(tempo(), { target: { value: '120' } });
+    expect(last()?.seconds).toBeCloseTo(0.5);
+    fireEvent.change(screen.getByRole('slider', { name: 'Repeats' }), { target: { value: '0.7' } });
+    expect(last()?.feedback).toBeCloseTo(0.7);
+    fireEvent.change(screen.getByRole('slider', { name: 'Mix' }), { target: { value: '0.9' } });
+    expect(last()?.mix).toBeCloseTo(0.9);
+    fireEvent.click(button('Delay'));
+    expect(last()).toBeUndefined();
+    await wait(500);
+    expect(playButton().textContent).toBe('Stop');
+    expect(stopsSinceStart()).toBe(0);
+  });
+});
 
 describe('playing through changes', () => {
   it('plays straight away with every position shown, using the first box', async () => {
@@ -93,11 +123,11 @@ describe('playing through changes', () => {
       () => fireEvent.change(select('Pattern'), { target: { value: 'descending' } }),
       () => fireEvent.change(select('Rhythm'), { target: { value: 'triplet' } }),
       () => fireEvent.change(tempo(), { target: { value: '140' } }),
-      () => fireEvent.change(select('Box'), { target: { value: '5' } }),
+      () => fireEvent.click(neck(5)),
       () => fireEvent.click(button('7ths')),
       () => fireEvent.click(button('G')),
       () => fireEvent.click(button('Natural minor')),
-      () => fireEvent.change(select('Box'), { target: { value: 'all' } }),
+      () => fireEvent.click(neck(5)), // the chosen box again: every position
     ];
     for (const change of changes) {
       change();

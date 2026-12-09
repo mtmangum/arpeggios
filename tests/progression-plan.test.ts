@@ -3,6 +3,8 @@ import {
   ArpeggioSequence,
   ArpeggioShape,
   ProgressionPlan,
+  areaReach,
+  areaStarts,
   arpeggioPatterns,
   subdivisions,
 } from '../src/domain';
@@ -183,5 +185,92 @@ describe('guide tones', () => {
   it('has none for triads, which have no 7th', () => {
     const plan = ProgressionPlan.build(Progression.forKey(new MusicalKey(0, 'major'), 'triads')[0]);
     expect(plan.guideTones.every((guide) => guide === undefined)).toBe(true);
+  });
+});
+
+describe('ProgressionPlan inside an area of the neck', () => {
+  it('turns a clicked start into the range of starts within reach, kept on the neck', () => {
+    expect(areaReach).toBe(2);
+    expect(areaStarts(10)).toEqual({ min: 8, max: 12 });
+    expect(areaStarts(1)).toEqual({ min: 1, max: 3 });
+    expect(areaStarts(19)).toEqual({ min: 17, max: 19 });
+    expect(areaStarts(22)).toEqual({ min: 20, max: 19 }); // past the last box start: nothing fits
+  });
+
+  it('always finds a plan inside any area, with every pattern, in all 12 keys, both modes, triads and sevenths', () => {
+    // Reaching two frets either side always leaves a box where each pattern fits, so the app
+    // never has to refuse a click (its "does not fit within" message is only a safeguard).
+    let planned = 0;
+    everyProgression((progression, label) => {
+      for (const pattern of arpeggioPatterns) {
+        for (const click of [1, 10, 19]) {
+          const starts = areaStarts(click);
+          const plan = ProgressionPlan.build(
+            progression,
+            pattern,
+            'eighth',
+            4,
+            undefined,
+            undefined,
+            starts,
+          );
+          planned++;
+          for (const step of plan.steps) {
+            const where = `${label} ${pattern.id} @${click}`;
+            expect(step.shape.window.start, where).toBeGreaterThanOrEqual(starts.min);
+            expect(step.shape.window.start, where).toBeLessThanOrEqual(starts.max);
+          }
+          // Fewer choices can never be cheaper than the free search.
+          expect(plan.cost).toBeGreaterThanOrEqual(
+            ProgressionPlan.build(progression, pattern).cost - 1e-9,
+          );
+        }
+      }
+    });
+    expect(planned).toBe(2 * 12 * 2 * 5 * arpeggioPatterns.length * 3);
+  }, 60_000);
+
+  it('plans the same as no area when the area covers every start', () => {
+    everyProgression((progression, label) => {
+      const free = ProgressionPlan.build(progression);
+      const all = ProgressionPlan.build(
+        progression,
+        arpeggioPatterns[0],
+        'eighth',
+        4,
+        undefined,
+        undefined,
+        { min: 1, max: 19 },
+      );
+      expect(
+        all.steps.map((s) => s.shape.window.start),
+        label,
+      ).toEqual(free.steps.map((s) => s.shape.window.start));
+    });
+  });
+
+  it('refuses an area with no boxes in it, and says so', () => {
+    const [progression] = Progression.forKey(new MusicalKey(0, 'major'), 'triads');
+    expect(() =>
+      ProgressionPlan.build(progression, arpeggioPatterns[0], 'eighth', 4, undefined, undefined, {
+        min: 30,
+        max: 40,
+      }),
+    ).toThrow(/in that area/);
+  });
+
+  it('moves less, not more, as the area narrows: a one-start area plays one position throughout', () => {
+    const [progression] = Progression.forKey(new MusicalKey(0, 'major'), 'triads');
+    const plan = ProgressionPlan.build(
+      progression,
+      arpeggioPatterns[0],
+      'eighth',
+      4,
+      undefined,
+      undefined,
+      { min: 5, max: 5 },
+    );
+    expect(plan.steps.every((step) => step.shape.window.start === 5)).toBe(true);
+    expect(plan.movement).toBe(0);
   });
 });

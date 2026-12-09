@@ -40,10 +40,14 @@ export function SelectedChord({ chord }: { chord: Chord }) {
   const tones = Fretboard.tones(chord);
   return (
     <aside className="panel detail" aria-labelledby="detail-title">
-      <div className="eyebrow">SELECTED CHORD</div>
-      <h2 id="detail-title">{chord.name}</h2>
+      <div className="section-heading">
+        <h2 id="detail-title">Selected chord</h2>
+      </div>
       <p className="chord-function">
-        {chord.degree} · {qualityNames[chord.quality]}
+        <strong className="chord-name">{chord.name}</strong>
+        <span>
+          {chord.degree} · {qualityNames[chord.quality]}
+        </span>
       </p>
       <ul className="tone-list">
         {tones.map(({ role, note }) => (

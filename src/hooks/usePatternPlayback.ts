@@ -5,6 +5,8 @@ import {
   AudioStalledError,
   SequencePlayer,
   defaultVoice,
+  defaultDivision,
+  delaySettings,
   voiceById,
   type NoteAudio,
 } from '../services';
@@ -12,6 +14,23 @@ import {
 export const audioError =
   'Audio is unavailable. Check that your browser supports Web Audio and allows sound.';
 export const audioStalledMessage = 'The browser stopped the audio. Press Play to start it again.';
+
+/** The echo controls. The time is a note value of the tempo, so it follows tempo changes. */
+export interface DelayControls {
+  /** Whether the echo is on. The other settings are kept while it is off. */
+  enabled: boolean;
+  /** A `delayDivisions` id. */
+  division: string;
+  feedback: number;
+  mix: number;
+}
+
+export const defaultDelay: DelayControls = {
+  enabled: false,
+  division: defaultDivision.id,
+  feedback: 0.4,
+  mix: 0.35,
+};
 
 export interface PatternPlayback {
   playing: boolean;
@@ -22,6 +41,9 @@ export interface PatternPlayback {
   voiceId: string;
   /** Changes the sound from the next note on, playing or not. */
   setVoice: (id: string) => void;
+  delay: DelayControls;
+  /** Changes any of the echo controls, playing or not; it takes hold at once. */
+  setDelay: (change: Partial<DelayControls>) => void;
   play: (sequence: TimedSequence, bpm: number) => void;
   /**
    * Swaps what is playing without stopping: the change takes hold on the next beat and the loop
@@ -31,11 +53,15 @@ export interface PatternPlayback {
   stop: () => void;
 }
 
-/** Owns the audio engine and player for the page. Call `play` from a click so audio may start. */
-export function usePatternPlayback(): PatternPlayback {
+/**
+ * Owns the audio engine and player for the page. Call `play` from a click so audio may start.
+ * `tempo` is the tempo in beats per minute, which sets how long a delay echo lasts.
+ */
+export function usePatternPlayback(tempo: number): PatternPlayback {
   const [audio] = useState<NoteAudio>(() => new AudioEngine());
   const [player] = useState(() => new SequencePlayer(audio));
   const [voiceId, setVoiceId] = useState(defaultVoice.id);
+  const [delay, setDelayControls] = useState(defaultDelay);
   const [playing, setPlaying] = useState(false);
   const [active, setActive] = useState<SequenceEvent | null>(null);
   const [error, setError] = useState('');
@@ -91,6 +117,16 @@ export function usePatternPlayback(): PatternPlayback {
     [audio],
   );
 
+  const setDelay = useCallback(
+    (change: Partial<DelayControls>) => setDelayControls((now) => ({ ...now, ...change })),
+    [],
+  );
+  useEffect(() => {
+    audio.setDelay?.(
+      delay.enabled ? delaySettings(delay.division, tempo, delay.feedback, delay.mix) : undefined,
+    );
+  }, [audio, delay, tempo]);
+
   useEffect(() => () => player.stop(), [player]);
-  return { playing, active, error, voiceId, setVoice, play, update, stop };
+  return { playing, active, error, voiceId, setVoice, delay, setDelay, play, update, stop };
 }

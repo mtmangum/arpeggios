@@ -51,6 +51,9 @@ export function FretboardView({
   active,
   marked = [],
   onSelectPosition,
+  chosenStart,
+  previewWindow,
+  region,
   fretboard = new Fretboard(),
 }: {
   chord: Chord;
@@ -65,6 +68,15 @@ export function FretboardView({
    * there, and clicking chooses it. Keyboard users have the position buttons instead.
    */
   onSelectPosition?: (start: number) => void;
+  /**
+   * The start a click would clear, so pointing at it shows no preview. Defaults to the start of
+   * `shape`'s window; pass `null` when nothing is chosen.
+   */
+  chosenStart?: number | null;
+  /** The frets a click at `start` would choose, for the preview. Defaults to one box. */
+  previewWindow?: (start: number) => { start: number; end: number };
+  /** An area chosen by the user, drawn faintly behind the box. */
+  region?: { start: number; end: number };
   fretboard?: Fretboard;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -79,10 +91,18 @@ export function FretboardView({
     shape &&
     windowBounds(shape.window.start, shape.window.end, shape.window.includesOpen, fretCount);
   const inlayX = (fret: number) => noteX(fret, fretCount);
+  const chosen = chosenStart !== undefined ? chosenStart : shape?.window.start;
+  const previewFrets =
+    hover !== null
+      ? (previewWindow?.(hover) ?? { start: hover, end: hover + defaultSpan - 1 })
+      : null;
   const preview =
-    onSelectPosition && hover !== null && hover !== shape?.window.start
-      ? windowBounds(hover, hover + defaultSpan - 1, hover === 1, fretCount)
+    onSelectPosition && previewFrets && hover !== chosen
+      ? windowBounds(previewFrets.start, previewFrets.end, previewFrets.start === 1, fretCount)
       : undefined;
+  const regionBand = region
+    ? windowBounds(region.start, region.end, region.start === 1, fretCount)
+    : undefined;
   const hitBounds = (fret: number) => {
     const left = fret === 0 ? 0 : fretX(fret - 1, fretCount);
     return { x: left, width: (fret === 0 ? nutX : fretX(fret, fretCount)) - left };
@@ -108,6 +128,16 @@ export function FretboardView({
           width={endX - nutX}
           height={bottom - top + 20}
         />
+        {regionBand && (
+          <rect
+            className="window region"
+            x={regionBand.x}
+            y={top - 14}
+            width={regionBand.width}
+            height={bottom - top + 28}
+            rx="8"
+          />
+        )}
         {band && (
           <rect
             className="window"

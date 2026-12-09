@@ -2,11 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.0] - 2026-12-08
+
+### Added
+
+- Delay effect. A settings gear in the neck card's heading opens a popover with a Delay on/off button, Time (1/16, 1/8, dotted 1/8, 1/4, tied to the tempo so it follows tempo changes), Repeats, and Mix. The gear fills with the accent colour while the delay is on. Changes take hold at once, while playing. Each repeat is a little darker than the last. When you press Stop the echoes die away instead of cutting off.
+
+- Choosing an area in the progression view. Click the neck to keep every chord's box within a couple of frets of that spot; the app still picks the smoothest path inside it. The area shows as a faint band, hovering previews it, and clicking it again lets the app choose freely.
+
+### Changed
+
+- The selected chord card now matches the other cards: a left-aligned "Selected chord" title in the same style, with the chord name and its function on one line under it, instead of a centred stack above a left-aligned list.
+- The Box select is gone: the box is chosen by clicking the neck, as it already could be. Clicking the chosen box again goes back to showing every position, and the summary line says so.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
 
-- A Sound select with four guitar voices: Clean (the existing plucked string), Muted (a palm-muted, dull, short note), Overdrive, and Distortion. The driven voices run each note through a distortion curve and a speaker-style low-pass. Changing the sound while playing takes hold on the next note.
+- A Sound select, in the settings popover behind the gear in the neck card's heading, with four guitar voices: Clean (the existing plucked string), Muted (a palm-muted, dull, short note), Overdrive, and Distortion. The driven voices run each note through a distortion curve and a speaker-style low-pass. Changing the sound while playing takes hold on the next note.
 - Stop now lets the notes that are sounding ring out instead of cutting them off. Only notes still waiting for their turn are cancelled. Errors, a stalled browser, and starting a new Play still cut the sound at once.
 
 ## [0.3.1] - 2026-12-08
