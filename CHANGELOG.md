@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.7.0] - 2026-12-09
+
+### Added
+
+- Share links: the address bar follows the page, so its link opens the same key, mode, view, chord, box or area, progression, pattern, rhythm, tempo, guitar sound and delay (including its time, repeats and mix). It needs no server, and a link that is partly wrong keeps the parts that are right.
+- `play=yes` in a link starts playback at the first tap or key press (browsers do not allow audio before one), and the address carries it while the page is playing.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

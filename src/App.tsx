@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { ChordPalette, type Extension } from './components/ChordPalette';
 import { FretboardLegend, FretboardView } from './components/FretboardView';
@@ -7,7 +7,10 @@ import { PatternControls, PatternReadout } from './components/PatternPanel';
 import { KeyControls, type View } from './components/KeyControls';
 import { ProgressionPanel } from './components/ProgressionPanel';
 import { SelectedChord } from './components/SelectedChord';
+import { parseShareState, type ShareState } from './config/shareUrl';
 import { usePatternPlayback } from './hooks/usePatternPlayback';
+import { useShareUrl } from './hooks/useShareUrl';
+import { useStartOnGesture } from './hooks/useStartOnGesture';
 import {
   ArpeggioSequence,
   ArpeggioShape,
@@ -30,22 +33,29 @@ function describeBox(shape: ArpeggioShape): string {
 type PositionChoice = number | 'all';
 
 export default function App() {
-  const [mode, setMode] = useState<Mode>('major');
-  const [keyIndex, setKeyIndex] = useState(0);
-  const [extension, setExtension] = useState<Extension>('triads');
-  const [degree, setDegree] = useState(0);
-  const [position, setPosition] = useState<PositionChoice>('all');
+  // A link opens the page as it was shared; anything missing or invalid is the default.
+  const [initial] = useState(() =>
+    parseShareState(typeof window === 'undefined' ? '' : window.location.search),
+  );
+  const [mode, setMode] = useState<Mode>(initial.mode);
+  const [keyIndex, setKeyIndex] = useState(initial.keyIndex);
+  const [extension, setExtension] = useState<Extension>(initial.extension);
+  const [degree, setDegree] = useState(initial.degree);
+  const [position, setPosition] = useState<PositionChoice>(initial.position);
   /** The box Play uses while the neck shows every position: the last one chosen. */
-  const [lastBox, setLastBox] = useState(1);
-  const [view, setView] = useState<View>('chord');
-  const [progressionIndex, setProgressionIndex] = useState(0);
-  const [focusStep, setFocusStep] = useState(0);
+  const [lastBox, setLastBox] = useState(initial.lastBox);
+  const [view, setView] = useState<View>(initial.view);
+  const [progressionIndex, setProgressionIndex] = useState(initial.progressionIndex);
+  const [focusStep, setFocusStep] = useState(initial.focusStep);
   /** In progression view: the start the neck was clicked at, to keep every box near it. */
-  const [area, setArea] = useState<number | null>(null);
-  const [patternId, setPatternId] = useState(arpeggioPatterns[0].id);
-  const [subdivision, setSubdivision] = useState<Subdivision>('eighth');
-  const [tempo, setTempo] = useState(100);
-  const playback = usePatternPlayback(tempo);
+  const [area, setArea] = useState<number | null>(initial.area);
+  const [patternId, setPatternId] = useState(initial.patternId);
+  const [subdivision, setSubdivision] = useState<Subdivision>(initial.subdivision);
+  const [tempo, setTempo] = useState(initial.tempo);
+  const playback = usePatternPlayback(tempo, {
+    voiceId: initial.voiceId,
+    delay: initial.delay,
+  });
 
   const key = useMemo(() => new MusicalKey(keyIndex, mode), [keyIndex, mode]);
   const chords = useMemo(
@@ -90,6 +100,40 @@ export default function App() {
 
   const sequence: TimedSequence | undefined = view === 'chord' ? chordSequence : plan?.sequence;
   const { playing, active, update, stop } = playback;
+
+  // A link with play=yes waits for the first tap or key press (browsers do not allow audio before
+  // one) and then starts. Until then the address keeps asking for playback.
+  const [armed, setArmed] = useState(initial.play);
+  const latest = useRef({ sequence, tempo });
+  latest.current = { sequence, tempo };
+  useStartOnGesture(
+    armed,
+    () => {
+      const { sequence: now, tempo: bpm } = latest.current;
+      if (now && now.events.length > 0) playback.play(now, bpm);
+    },
+    () => setArmed(false),
+  );
+
+  // The address bar follows the page, so its link can be shared as it is.
+  useShareUrl({
+    view,
+    keyIndex,
+    mode,
+    extension,
+    degree,
+    position,
+    lastBox,
+    progressionIndex,
+    area,
+    focusStep,
+    patternId,
+    subdivision,
+    tempo,
+    voiceId: playback.voiceId,
+    play: playing || armed,
+    delay: playback.delay,
+  } satisfies ShareState);
 
   // Anything that changes what plays is handed to the running loop, which takes it up on the next
   // beat, so there is no need to stop and start again to experiment. With nothing left to play
@@ -206,6 +250,11 @@ export default function App() {
             playback={playback}
           />
         </div>
+        {armed && (
+          <p className="hint" role="status">
+            This link starts playing: tap or press anywhere to begin.
+          </p>
+        )}
         <FretboardLegend chord={chord} />
         <p className="hint shape-summary">{summary}</p>
         <FretboardView

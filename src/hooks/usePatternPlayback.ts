@@ -57,11 +57,19 @@ export interface PatternPlayback {
  * Owns the audio engine and player for the page. Call `play` from a click so audio may start.
  * `tempo` is the tempo in beats per minute, which sets how long a delay echo lasts.
  */
-export function usePatternPlayback(tempo: number): PatternPlayback {
-  const [audio] = useState<NoteAudio>(() => new AudioEngine());
+export function usePatternPlayback(
+  tempo: number,
+  /** Where the sound and echo start, for a page opened from a shared link. */
+  initial: { voiceId?: string; delay?: DelayControls } = {},
+): PatternPlayback {
+  const [audio] = useState<NoteAudio>(() => {
+    const engine = new AudioEngine();
+    if (initial.voiceId) engine.setVoice?.(voiceById(initial.voiceId));
+    return engine;
+  });
   const [player] = useState(() => new SequencePlayer(audio));
-  const [voiceId, setVoiceId] = useState(defaultVoice.id);
-  const [delay, setDelayControls] = useState(defaultDelay);
+  const [voiceId, setVoiceId] = useState(() => voiceById(initial.voiceId ?? defaultVoice.id).id);
+  const [delay, setDelayControls] = useState(initial.delay ?? defaultDelay);
   const [playing, setPlaying] = useState(false);
   const [active, setActive] = useState<SequenceEvent | null>(null);
   const [error, setError] = useState('');

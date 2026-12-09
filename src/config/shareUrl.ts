@@ -1,0 +1,163 @@
+import { arpeggioPatterns, defaultSpan, subdivisions, type Subdivision } from '../domain';
+import { MusicalKey, type Mode } from '../theory';
+import { defaultVoice, delayDivisions, guitarVoices, maxFeedback } from '../services';
+
+/**
+ * Everything about the page that can be shared as a link. The address bar holds it as a query
+ * string, so a link to the app (a static page) opens with the same key, chord, box, pattern,
+ * tempo and sound. Values that are the defaults are left out, so a fresh page has a clean URL.
+ */
+export interface ShareState {
+  view: 'chord' | 'progression';
+  /** Index into the circle of fifths, 0 (C) to 11 (F). */
+  keyIndex: number;
+  mode: Mode;
+  extension: 'triads' | 'sevenths';
+  /** Chord view: the chord, as a 0-based degree. */
+  degree: number;
+  /** Chord view: the box the neck shows, or every position. */
+  position: number | 'all';
+  /** Chord view with every position shown: the box Play uses. */
+  lastBox: number;
+  /** Progression view: which of the key's progressions, 0-based. */
+  progressionIndex: number;
+  /** Progression view: the start the neck was clicked at, to keep every box near it. */
+  area: number | null;
+  /** Progression view: the chord the neck shows when nothing is playing, as a 0-based step. */
+  focusStep: number;
+  patternId: string;
+  subdivision: Subdivision;
+  tempo: number;
+  voiceId: string;
+  /**
+   * Whether the link asks for playback (`play=yes`). Browsers only let audio start from a tap or
+   * key press, so the page starts playing at the first one rather than on load.
+   */
+  play: boolean;
+  delay: { enabled: boolean; division: string; feedback: number; mix: number };
+}
+
+export const tempoRange = { min: 40, max: 220 } as const;
+/** The last fret a box can start on, so it still fits on the neck. */
+export const lastBoxStart = 22 - defaultSpan + 1;
+
+export const defaultShareState: ShareState = {
+  view: 'chord',
+  keyIndex: 0,
+  mode: 'major',
+  extension: 'triads',
+  degree: 0,
+  position: 'all',
+  lastBox: 1,
+  progressionIndex: 0,
+  area: null,
+  focusStep: 0,
+  patternId: arpeggioPatterns[0].id,
+  subdivision: 'eighth',
+  tempo: 100,
+  voiceId: defaultVoice.id,
+  play: false,
+  delay: { enabled: false, division: 'dotted-8th', feedback: 0.4, mix: 0.35 },
+};
+
+const wholeNumber = (text: string | null): number | undefined =>
+  text !== null && /^\d{1,4}$/.test(text) ? Number(text) : undefined;
+
+const decimal = (text: string | null): number | undefined =>
+  text !== null && /^\d{1,2}(\.\d{1,3})?$/.test(text) ? Number(text) : undefined;
+
+const inRange = (value: number | undefined, low: number, high: number): number | undefined =>
+  value !== undefined && value >= low && value <= high ? value : undefined;
+
+const oneOf = <T extends string>(text: string | null, options: readonly T[]): T | undefined =>
+  options.find((option) => option === text);
+
+/** Two decimals are plenty for a slider, and keep the URL short. */
+const round = (value: number) => String(Math.round(value * 100) / 100);
+
+/**
+ * Reads a query string into a full state. Anything missing, misspelled or out of range falls back
+ * to its default, so an old or hand-edited link never breaks the page.
+ */
+export function parseShareState(search: string): ShareState {
+  const d = defaultShareState;
+  const q = new URLSearchParams(search);
+  const box = q.get('box');
+  return {
+    view: oneOf(q.get('view'), ['chord', 'progression'] as const) ?? d.view,
+    keyIndex: inRange(wholeNumber(q.get('key')), 0, MusicalKey.count - 1) ?? d.keyIndex,
+    mode: oneOf(q.get('mode'), ['major', 'minor'] as const) ?? d.mode,
+    extension: oneOf(q.get('chords'), ['triads', 'sevenths'] as const) ?? d.extension,
+    degree: (inRange(wholeNumber(q.get('degree')), 1, 7) ?? d.degree + 1) - 1,
+    position: box === 'all' ? 'all' : (inRange(wholeNumber(box), 1, lastBoxStart) ?? d.position),
+    lastBox: inRange(wholeNumber(q.get('from')), 1, lastBoxStart) ?? d.lastBox,
+    progressionIndex:
+      (inRange(wholeNumber(q.get('progression')), 1, 5) ?? d.progressionIndex + 1) - 1,
+    area: inRange(wholeNumber(q.get('area')), 1, lastBoxStart) ?? d.area,
+    focusStep: (inRange(wholeNumber(q.get('step')), 1, 8) ?? d.focusStep + 1) - 1,
+    patternId:
+      oneOf(
+        q.get('pattern'),
+        arpeggioPatterns.map((pattern) => pattern.id),
+      ) ?? d.patternId,
+    subdivision:
+      oneOf(
+        q.get('rhythm'),
+        subdivisions.map((option) => option.value),
+      ) ?? d.subdivision,
+    tempo: inRange(wholeNumber(q.get('bpm')), tempoRange.min, tempoRange.max) ?? d.tempo,
+    voiceId:
+      oneOf(
+        q.get('sound'),
+        guitarVoices.map((voice) => voice.id),
+      ) ?? d.voiceId,
+    play: q.get('play') === 'yes',
+    delay: {
+      enabled: q.get('delay') === 'yes',
+      division:
+        oneOf(
+          q.get('delaytime'),
+          delayDivisions.map((division) => division.id),
+        ) ?? d.delay.division,
+      feedback: inRange(decimal(q.get('repeats')), 0, maxFeedback) ?? d.delay.feedback,
+      mix: inRange(decimal(q.get('mix')), 0, 1) ?? d.delay.mix,
+    },
+  };
+}
+
+/**
+ * The query string (without the `?`) for a state. Only what is in use is written: the chord and
+ * box in chord view, and the progression, area, and chosen chord in progression view.
+ */
+export function shareQuery(state: ShareState): string {
+  const d = defaultShareState;
+  const q = new URLSearchParams();
+  const set = (name: string, value: string | number, fallback: string | number) => {
+    if (value !== fallback) q.set(name, String(value));
+  };
+  set('view', state.view, d.view);
+  set('key', state.keyIndex, d.keyIndex);
+  set('mode', state.mode, d.mode);
+  set('chords', state.extension, d.extension);
+  if (state.view === 'chord') {
+    set('degree', state.degree + 1, d.degree + 1);
+    if (state.position !== 'all') q.set('box', String(state.position));
+    else set('from', state.lastBox, d.lastBox);
+  } else {
+    set('progression', state.progressionIndex + 1, d.progressionIndex + 1);
+    if (state.area !== null) q.set('area', String(state.area));
+    set('step', state.focusStep + 1, d.focusStep + 1);
+  }
+  set('pattern', state.patternId, d.patternId);
+  set('rhythm', state.subdivision, d.subdivision);
+  set('bpm', state.tempo, d.tempo);
+  set('sound', state.voiceId, d.voiceId);
+  if (state.play) q.set('play', 'yes');
+  // The delay's settings are kept while it is off, so switching it on in the link's page sounds
+  // as it did for whoever shared it.
+  if (state.delay.enabled) q.set('delay', 'yes');
+  set('delaytime', state.delay.division, d.delay.division);
+  set('repeats', round(state.delay.feedback), round(d.delay.feedback));
+  set('mix', round(state.delay.mix), round(d.delay.mix));
+  return q.toString();
+}
