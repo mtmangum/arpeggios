@@ -2,9 +2,13 @@ import { PositionWindow, defaultSpan, positionStarts } from '../domain';
 
 export type PositionChoice = number | 'all';
 
-const windows = positionStarts().map((start) => new PositionWindow(start, defaultSpan));
+const presets = positionStarts().map((start) => new PositionWindow(start, defaultSpan));
 
-/** All, then one button per position, labelled by the frets it covers. */
+/**
+ * Which box of the neck to show and play: every position, or one of the presets that tile the
+ * neck. Clicking the neck can start a box anywhere, so a start that is not a preset gets an
+ * option of its own while it is chosen.
+ */
 export function ArpeggioPositionControl({
   value,
   onChange,
@@ -12,21 +16,26 @@ export function ArpeggioPositionControl({
   value: PositionChoice;
   onChange: (value: PositionChoice) => void;
 }) {
+  const windows =
+    value === 'all' || presets.some((window) => window.start === value)
+      ? presets
+      : [...presets, new PositionWindow(value, defaultSpan)].sort((a, b) => a.start - b.start);
   return (
-    <div className="mode-switch" role="group" aria-label="Neck position, by frets">
-      <button aria-pressed={value === 'all'} onClick={() => onChange('all')}>
-        All
-      </button>
-      {windows.map((window) => (
-        <button
-          key={window.start}
-          aria-pressed={value === window.start}
-          aria-label={`Frets ${window.label}`}
-          onClick={() => onChange(window.start)}
-        >
-          {window.label}
-        </button>
-      ))}
-    </div>
+    <label>
+      Box
+      <select
+        value={value}
+        onChange={(event) =>
+          onChange(event.target.value === 'all' ? 'all' : Number(event.target.value))
+        }
+      >
+        <option value="all">All positions</option>
+        {windows.map((window) => (
+          <option key={window.start} value={window.start}>
+            Frets {window.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

@@ -39,12 +39,12 @@ Open the local URL printed by Vite, normally http://127.0.0.1:5173/.
 - Playback carries on while you experiment: change the chord, key, mode, position, pattern, rhythm, or tempo and the new line takes over on the next beat, with no stop and start.
 - Progression mode: pick a progression and each chord gets a bar of the pattern, in boxes chosen to keep your hand close, including the move from the last chord back to the first. The neck follows the chord that is sounding, and in a ii–V–I the 7th-to-3rd resolutions are listed and ringed.
 - Clickable theme swatches for Light, green, Slate blue, Warm amber, Soft violet, and Graphite palettes, with a saved preference.
-- Responsive layout, keyboard-operable controls and position buttons, visible focus, and accessible fretboard labels.
+- Responsive layout, keyboard-operable controls and box select, visible focus, and accessible fretboard labels.
 - Local audio synthesis with no audio files, font CDN requests, API keys, backend, or account required.
 
 ## Architecture
 
-Focused React components render the header, key controls, chord palette or progression panel, selected-chord card, fretboard, and pattern panel. `App.tsx` composes them. The instrument-independent theory module in `src/theory` models notes, chords, keys, and progressions; it is shared with Chord Atlas, and a test keeps it free of imports from outside itself. Guitar-specific domain classes in `src/domain` model the fretboard, arpeggio boxes, patterns, timed sequences, and the progression plan. Services own the audio: a pure pluck synthesizer, the Web Audio engine, and a cancellable sequencer. A React hook coordinates UI state with those services. Theme configuration is separate from the hook that saves the preference.
+Focused React components render the header, key controls, chord palette or progression panel, selected-chord card, and a fretboard card that holds the box, pattern, and playback controls and the tab. `App.tsx` composes them. The instrument-independent theory module in `src/theory` models notes, chords, keys, and progressions; it is shared with Chord Atlas, and a test keeps it free of imports from outside itself. Guitar-specific domain classes in `src/domain` model the fretboard, arpeggio boxes, patterns, timed sequences, and the progression plan. Services own the audio: a pure pluck synthesizer, the Web Audio engine, and a cancellable sequencer. A React hook coordinates UI state with those services. Theme configuration is separate from the hook that saves the preference.
 
 See [the project guide](docs/project.md) for the architecture, decisions, extension points, and next steps. Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 

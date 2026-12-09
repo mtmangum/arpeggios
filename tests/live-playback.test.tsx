@@ -85,11 +85,11 @@ describe('playing through changes', () => {
       () => fireEvent.change(select('Pattern'), { target: { value: 'descending' } }),
       () => fireEvent.change(select('Rhythm'), { target: { value: 'triplet' } }),
       () => fireEvent.change(tempo(), { target: { value: '140' } }),
-      () => fireEvent.click(button('Frets 5–8')),
+      () => fireEvent.change(select('Box'), { target: { value: '5' } }),
       () => fireEvent.click(button('7ths')),
       () => fireEvent.click(button('G')),
       () => fireEvent.click(button('Natural minor')),
-      () => fireEvent.click(button('All')),
+      () => fireEvent.change(select('Box'), { target: { value: 'all' } }),
     ];
     for (const change of changes) {
       change();

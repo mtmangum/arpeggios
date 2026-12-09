@@ -1093,15 +1093,13 @@ h2 {
   margin-bottom: 6px;
 }
 
-/* Pattern panel */
-.pattern-panel {
-  margin-top: 12px;
-  padding: 14px 16px 12px;
-}
+/* Controls and readout inside the neck card */
 .pattern-controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px 14px;
+  margin: 6px 0 10px;
 }
 .pattern-controls label {
   display: flex;
@@ -1110,10 +1108,10 @@ h2 {
   font-size: 13px;
   color: var(--muted);
 }
-.pattern-panel .section-heading {
-  flex-wrap: wrap;
+.pattern-readout .hint {
+  margin: 8px 0 0;
 }
-.pattern-panel .tab {
+.pattern-readout .tab {
   margin: 8px 0;
   padding: 10px 12px;
   overflow-x: auto;

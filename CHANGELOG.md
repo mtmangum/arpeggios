@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.2.1] - 2026-12-08
+
+### Changed
+
+- The separate Pattern card is gone. Pattern, rhythm, tempo, and Play now sit in the fretboard card, with the tab and notes under the neck, so playing and watching happen in one place in both views.
+- The row of fret-range buttons is a single Box select (All positions, then 0–4 through 19–22). A box started by clicking the neck that is not a preset gets its own option while chosen.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

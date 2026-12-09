@@ -3,7 +3,7 @@ import { AppHeader } from './components/AppHeader';
 import { ChordPalette, type Extension } from './components/ChordPalette';
 import { ArpeggioPositionControl, type PositionChoice } from './components/ArpeggioPositionControl';
 import { FretboardLegend, FretboardView } from './components/FretboardView';
-import { PatternPanel } from './components/PatternPanel';
+import { PatternControls, PatternReadout } from './components/PatternPanel';
 import { KeyControls, type View } from './components/KeyControls';
 import { ProgressionPanel } from './components/ProgressionPanel';
 import { SelectedChord } from './components/SelectedChord';
@@ -159,9 +159,21 @@ export default function App() {
       <section className="panel fretboard-panel" aria-labelledby="fretboard-title">
         <div className="section-heading">
           <h2 id="fretboard-title">{chord.name} across the neck</h2>
+        </div>
+        <div className="pattern-controls" role="group" aria-label="Box, pattern, and playback">
           {view === 'chord' && (
             <ArpeggioPositionControl value={position} onChange={choosePosition} />
           )}
+          <PatternControls
+            sequence={sequence}
+            patternId={patternId}
+            subdivision={subdivision}
+            tempo={tempo}
+            onPatternChange={setPatternId}
+            onSubdivisionChange={setSubdivision}
+            onTempoChange={setTempo}
+            playback={playback}
+          />
         </div>
         <FretboardLegend chord={chord} />
         <p className="hint shape-summary">{summary}</p>
@@ -172,18 +184,13 @@ export default function App() {
           marked={marked}
           onSelectPosition={view === 'chord' ? choosePosition : undefined}
         />
+        <PatternReadout
+          sequence={sequence}
+          tempo={tempo}
+          playback={playback}
+          emptyMessage={emptyMessage}
+        />
       </section>
-      <PatternPanel
-        sequence={sequence}
-        patternId={patternId}
-        subdivision={subdivision}
-        tempo={tempo}
-        onPatternChange={setPatternId}
-        onSubdivisionChange={setSubdivision}
-        onTempoChange={setTempo}
-        playback={playback}
-        emptyMessage={emptyMessage}
-      />
       <footer className="site-footer">
         <span>Arpeggio Atlas · Guitar arpeggio reference</span>
         <a href="https://github.com/mtmangum/arpeggios" target="_blank" rel="noreferrer">

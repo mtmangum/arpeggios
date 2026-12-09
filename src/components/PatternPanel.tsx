@@ -1,7 +1,8 @@
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
 import { arpeggioPatterns, subdivisions, type Subdivision, type TimedSequence } from '../domain';
 
-export function PatternPanel({
+/** Pattern, rhythm, tempo, and Play: the controls for what the neck plays. */
+export function PatternControls({
   sequence,
   patternId,
   subdivision,
@@ -10,9 +11,8 @@ export function PatternPanel({
   onSubdivisionChange,
   onTempoChange,
   playback,
-  emptyMessage,
 }: {
-  /** What Play would play. Undefined when nothing can be built, with `emptyMessage` saying why. */
+  /** What Play would play. */
   sequence?: TimedSequence;
   patternId: string;
   subdivision: Subdivision;
@@ -21,63 +21,74 @@ export function PatternPanel({
   onSubdivisionChange: (subdivision: Subdivision) => void;
   onTempoChange: (tempo: number) => void;
   playback: PatternPlayback;
-  emptyMessage: string;
 }) {
   const playable = !!sequence && sequence.events.length > 0;
-
   return (
-    <section className="panel pattern-panel" aria-labelledby="pattern-title">
-      <div className="section-heading">
-        <h2 id="pattern-title">Pattern</h2>
-        <div className="pattern-controls">
-          <label>
-            Pattern
-            <select value={patternId} onChange={(event) => onPatternChange(event.target.value)}>
-              {arpeggioPatterns.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Rhythm
-            <select
-              value={subdivision}
-              onChange={(event) => onSubdivisionChange(event.target.value as Subdivision)}
-            >
-              {subdivisions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Tempo
-            <input
-              type="number"
-              min={40}
-              max={220}
-              value={tempo}
-              onChange={(event) =>
-                onTempoChange(Math.min(220, Math.max(40, Number(event.target.value) || 100)))
-              }
-            />
-          </label>
-          <button
-            type="button"
-            className="play-button"
-            disabled={!playable && !playback.playing}
-            aria-pressed={playback.playing}
-            onClick={() =>
-              playback.playing || !sequence ? playback.stop() : playback.play(sequence, tempo)
-            }
-          >
-            {playback.playing ? 'Stop' : 'Play'}
-          </button>
-        </div>
-      </div>
+    <>
+      <label>
+        Pattern
+        <select value={patternId} onChange={(event) => onPatternChange(event.target.value)}>
+          {arpeggioPatterns.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Rhythm
+        <select
+          value={subdivision}
+          onChange={(event) => onSubdivisionChange(event.target.value as Subdivision)}
+        >
+          {subdivisions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Tempo
+        <input
+          type="number"
+          min={40}
+          max={220}
+          value={tempo}
+          onChange={(event) =>
+            onTempoChange(Math.min(220, Math.max(40, Number(event.target.value) || 100)))
+          }
+        />
+      </label>
+      <button
+        type="button"
+        className="play-button"
+        disabled={!playable && !playback.playing}
+        aria-pressed={playback.playing}
+        onClick={() =>
+          playback.playing || !sequence ? playback.stop() : playback.play(sequence, tempo)
+        }
+      >
+        {playback.playing ? 'Stop' : 'Play'}
+      </button>
+    </>
+  );
+}
+
+/** The tab and notes of what is playing, or why nothing can be. */
+export function PatternReadout({
+  sequence,
+  tempo,
+  playback,
+  emptyMessage,
+}: {
+  sequence?: TimedSequence;
+  tempo: number;
+  playback: PatternPlayback;
+  emptyMessage: string;
+}) {
+  return (
+    <div className="pattern-readout">
       {playback.error && (
         <p className="error" role="alert">
           {playback.error}
@@ -100,6 +111,6 @@ export function PatternPanel({
           </p>
         </>
       )}
-    </section>
+    </div>
   );
 }

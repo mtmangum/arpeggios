@@ -6,7 +6,7 @@ Chord Atlas answers "what shapes does this chord have?" Arpeggio Atlas answers "
 
 ## Current state
 
-The theory layer exists, and Vite + React is set up (`npm run dev`) with the Chord Atlas shell ported over: `styles.css`, the six themes, `AppHeader`, `KeyControls`, and a chord palette with a triads/7ths toggle. A full-neck `FretboardView` draws the selected chord's tones colored by role, with an All plus six fret-range buttons (0–4 … 19–22) that highlight one arpeggio box and dim the rest. A pattern panel (pattern, rhythm, tempo) shows the resulting timed sequence as ASCII tab, with a Play/Stop button that plays it as a plucked string and lights each note as it sounds. Playback carries on through changes: chord, key, mode, position, pattern, rhythm, tempo, and view all take effect on the next beat without stopping. A "Single chord / Progression" switch adds progression mode (see the Progression API).
+The theory layer exists, and Vite + React is set up (`npm run dev`) with the Chord Atlas shell ported over: `styles.css`, the six themes, `AppHeader`, `KeyControls`, and a chord palette with a triads/7ths toggle. A full-neck `FretboardView` draws the selected chord's tones colored by role, and a Box select (All positions, then 0–4 … 19–22) that highlights one arpeggio box and dims the rest. The same card holds the pattern, rhythm, and tempo controls and a Play/Stop button that plays the pattern as a plucked string, lighting each note as it sounds, with the timed sequence shown as ASCII tab under the neck. There is no separate pattern card. Playback carries on through changes: chord, key, mode, position, pattern, rhythm, tempo, and view all take effect on the next beat without stopping. A "Single chord / Progression" switch adds progression mode (see the Progression API).
 
 ```text
 src/theory/music.ts   Note, Chord, MusicalKey, Progression
@@ -34,7 +34,7 @@ tests/                Theory tests and the boundary test
 - `ArpeggioShape.forChord(chord, start, fretboard?, span = 4)`: the chord tones inside that window. `notes` holds one note per pitch, low to high; `ascending`, `descending`, and `has(note)` build on it. Where two strings give the same pitch, the lower fret wins.
 - Boxes have 4–10 notes.
 - `windowStartAt(fret)`: where a window starts when the neck is clicked: at that fret (open strings count as fret 1; near the top it is pulled down to fret 19 so the box fits). Every start from 1 to 19 holds every chord tone (checked for all chords in all keys), so any click gives a complete box.
-- The UI offers All plus one preset button per tiled position, and the neck itself is clickable: hover previews the box that would start at that fret, a click chooses it. The earlier Low/Middle/High regions were dropped: they left frets 9–11 and 16–22 unreachable.
+- The UI offers a Box select (All positions plus one option per tiled position), and the neck itself is clickable: hover previews the box that would start at that fret, a click chooses it. A click-made start that is not a preset gets an option of its own while it is chosen. The select is the keyboard route to a box. The earlier Low/Middle/High regions were dropped: they left frets 9–11 and 16–22 unreachable.
 
 ### Pattern API
 
