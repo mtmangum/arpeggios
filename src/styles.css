@@ -218,6 +218,33 @@ input[type='number'] {
   width: 5em;
   font-variant-numeric: tabular-nums;
 }
+/* Tempo: a field with Slower and Faster buttons, so the browser's tiny spinner is not needed. */
+.tempo-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tempo-field input[type='number'] {
+  width: 4.2em;
+  padding: 0 6px;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.tempo-field input[type='number']::-webkit-inner-spin-button,
+.tempo-field input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.tempo-field .nudge {
+  width: 36px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink);
+}
 main {
   max-width: 1240px;
   padding: 0 24px 16px;
@@ -903,6 +930,18 @@ h2 {
 }
 
 @media (pointer: coarse) {
+  /* iOS zooms the page when a field under 16px is focused, which jolts the whole layout. */
+  select,
+  input[type='number'] {
+    font-size: 16px;
+  }
+  .tempo-field .nudge {
+    width: 44px;
+    min-height: 44px;
+  }
+  .tempo-field input[type='number'] {
+    min-height: 44px;
+  }
   .theme-swatch {
     width: 40px;
     height: 40px;

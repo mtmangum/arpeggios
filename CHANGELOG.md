@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.2] - 2026-12-08
+
+### Fixed
+
+- The tempo field on phones. It clamped on every keystroke, so typing "120" jumped to 40 after the first digit, an empty field snapped back to 100, and the tiny spinner was hard to hit. Typing now works digit by digit (a tempo inside the range applies as you type, and anything else settles into range when you leave the field or press Enter), and there are large Slower and Faster buttons that step by 5.
+- iOS no longer zooms the page when a select or number field is tapped, because those fields use 16 px text on touch screens.
+
 ## [0.5.1] - 2026-12-08
 
 ### Fixed

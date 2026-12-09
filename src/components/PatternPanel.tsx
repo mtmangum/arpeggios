@@ -1,4 +1,5 @@
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
+import { TempoControl } from './TempoControl';
 import { arpeggioPatterns, subdivisions, type Subdivision, type TimedSequence } from '../domain';
 
 const groups = [
@@ -57,18 +58,7 @@ export function PatternControls({
           ))}
         </select>
       </label>
-      <label>
-        Tempo
-        <input
-          type="number"
-          min={40}
-          max={220}
-          value={tempo}
-          onChange={(event) =>
-            onTempoChange(Math.min(220, Math.max(40, Number(event.target.value) || 100)))
-          }
-        />
-      </label>
+      <TempoControl tempo={tempo} onChange={onTempoChange} />
       <button
         type="button"
         className="play-button"
