@@ -173,6 +173,7 @@ button:hover {
 }
 button:focus-visible,
 select:focus-visible,
+input:focus-visible,
 a:focus-visible {
   outline: 3px solid #c68b37;
   outline-offset: 3px;
@@ -180,6 +181,42 @@ a:focus-visible {
 button:disabled {
   cursor: default;
   opacity: 0.45;
+}
+/* Selects and number inputs share the buttons' height, corners, border, and type size. */
+select,
+input[type='number'] {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  min-height: 36px;
+  padding: 0 12px;
+  background-color: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+select:hover,
+input[type='number']:hover {
+  border-color: var(--accent);
+}
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 30px;
+  /* A caret drawn in the theme's text color, so it shows on every theme. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+input[type='number'] {
+  width: 5em;
+  font-variant-numeric: tabular-nums;
 }
 main {
   max-width: 1240px;
@@ -420,20 +457,6 @@ h2 {
   padding: 5px 8px;
   background: var(--sequence);
 }
-.play-button {
-  min-width: 64px;
-  justify-content: center;
-  border: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--accent);
-  padding: 6px;
-  font-size: 14px;
-}
-.play-button > span:first-child {
-  font-size: 11px;
-}
 .sequence button.playing {
   background: var(--solid-accent);
   color: var(--on-accent);
@@ -630,9 +653,6 @@ h2 {
   .sequence button {
     min-width: 33px;
     padding-inline: 5px;
-  }
-  .play-button {
-    padding-inline: 4px;
   }
 }
 @media (max-width: 760px) {
@@ -1090,9 +1110,6 @@ h2 {
   font-size: 13px;
   color: var(--muted);
 }
-.pattern-controls input {
-  width: 4.5em;
-}
 .pattern-panel .section-heading {
   flex-wrap: wrap;
 }
@@ -1146,19 +1163,10 @@ h2 {
   filter: drop-shadow(0 0 6px rgb(255 255 255 / 0.9));
 }
 .play-button {
-  min-width: 4.5em;
-  padding: 6px 14px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  cursor: pointer;
-}
-.play-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  min-width: 5em;
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 650;
 }
 .play-button[aria-pressed='true'] {
   color: var(--on-accent);

@@ -1,15 +1,59 @@
 # Arpeggio Atlas
 
-Sister app to Chord Atlas: explore guitar arpeggios as paths across the fretboard, with patterns, rhythm, and playback.
+An interactive guitar arpeggio reference, built with React, TypeScript, and Vite. Where [Chord Atlas](https://github.com/mtmangum/chord-progression) shows a chord as a shape, Arpeggio Atlas shows it as a path across the fretboard: choose a key and chord, pick a box on the neck, and hear it played as a pattern through the Web Audio API.
 
-**Live:** https://mtmangum.github.io/arpeggios/
+Live app: https://mtmangum.github.io/arpeggios/
 
-## Status
+## Getting started
 
-A working single-chord explorer: pick a key, mode, and chord, see its tones across the whole fretboard, choose a fret-range position to get one arpeggio box, pick a pattern and rhythm, and play it as a plucked string with the sounding note lit up. The instrument-independent theory module (`src/theory`) comes from Chord Atlas and is guarded by a boundary test. See `docs/project.md` for the architecture, decisions, and next steps (progression mode, more patterns, practice tools).
+Use Node.js 22.12 or later (Node 22 is specified in `.nvmrc`) and npm.
 
 ```sh
 npm install
-npm run dev     # dev server at http://127.0.0.1:5173
-npm run check   # format check, tests, build
+npm run dev
 ```
+
+Open the local URL printed by Vite, normally http://127.0.0.1:5173/.
+
+## Commands
+
+| Command                | Purpose                                                     |
+| ---------------------- | ----------------------------------------------------------- |
+| `npm run dev`          | Start the development server with hot reload                |
+| `npm run build`        | Check TypeScript and build into `dist/`                     |
+| `npm run preview`      | Preview the production build locally                        |
+| `npm run typecheck`    | Check TypeScript without building                           |
+| `npm test`             | Run the automated tests                                     |
+| `npm run test:watch`   | Run tests in watch mode                                     |
+| `npm run format`       | Format source, tests, configuration, and docs               |
+| `npm run format:check` | Verify formatting without changing files                    |
+| `npm run check`        | Run formatting, tests, TypeScript, and the production build |
+
+## Features
+
+- Major and natural minor keys in all 12 keys, with triads or diatonic seventh chords and correctly spelled accidentals, including double flats and sharps.
+- A full-neck fretboard in standard tuning, 22 frets, with every place a chord tone sounds. Tones are colored and labeled by role: root, 3rd, 5th, and 7th.
+- Arpeggio boxes: a four-fret position window highlighted on the neck, with the other notes dimmed. Choose a preset range (0–4 through 19–22) or click any fret to start a box there. Hovering previews the box. Every box holds every chord tone.
+- Five patterns as data: ascending, descending, up and down, broken 1-5-3-5, and groups of three. Play them in quarter notes, 8ths, triplets, or 16ths at 40–220 BPM, shown as ASCII tab.
+- A plucked-string synthesizer (Karplus-Strong) loops the pattern until stopped, and the note that is sounding lights up on the fretboard. Notes are scheduled on the audio clock, so rhythm stays steady, and the page says so if the browser blocks audio.
+- Clickable theme swatches for Light, green, Slate blue, Warm amber, Soft violet, and Graphite palettes, with a saved preference.
+- Responsive layout, keyboard-operable controls and position buttons, visible focus, and accessible fretboard labels.
+- Local audio synthesis with no audio files, font CDN requests, API keys, backend, or account required.
+
+## Architecture
+
+Focused React components render the header, key controls, chord palette, selected-chord card, fretboard, and pattern panel. `App.tsx` composes them. The instrument-independent theory module in `src/theory` models notes, chords, keys, and progressions; it is shared with Chord Atlas, and a test keeps it free of imports from outside itself. Guitar-specific domain classes in `src/domain` model the fretboard, arpeggio boxes, patterns, and timed sequences. Services own the audio: a pure pluck synthesizer, the Web Audio engine, and a cancellable sequencer. A React hook coordinates UI state with those services. Theme configuration is separate from the hook that saves the preference.
+
+See [the project guide](docs/project.md) for the architecture, decisions, extension points, and next steps.
+
+## Deployment
+
+GitHub Actions checks formatting, runs tests, builds, and deploys to GitHub Pages on every push to `main`. The workflow is in `.github/workflows/deploy-pages.yml`.
+
+For another host, run `npm ci` and `npm run build`, then serve `dist/` through any static web host. `npm run preview` is a local verification server. The relative Vite asset base also supports deployment under a repository subpath.
+
+The dev server requires dependencies installed beforehand. Once served, audio and interactions run locally; offline reload is not guaranteed because there is no service worker.
+
+## Repository
+
+https://github.com/mtmangum/arpeggios
