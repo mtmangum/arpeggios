@@ -9,6 +9,20 @@ const box = () => screen.getByRole('combobox', { name: 'Box' }) as HTMLSelectEle
 const boxText = () => box().selectedOptions[0].textContent;
 
 describe('App interaction', () => {
+  it('offers the guitar sounds, starting on Clean, and lets you change them', () => {
+    render(<App />);
+    const sound = screen.getByRole('combobox', { name: 'Sound' }) as HTMLSelectElement;
+    expect([...sound.options].map((o) => o.textContent)).toEqual([
+      'Clean',
+      'Muted',
+      'Overdrive',
+      'Distortion',
+    ]);
+    expect(sound.selectedOptions[0].textContent).toBe('Clean');
+    fireEvent.change(sound, { target: { value: 'distortion' } });
+    expect(sound.selectedOptions[0].textContent).toBe('Distortion');
+  });
+
   it('selects any chord, in triads and in sevenths, without crashing', () => {
     render(<App />);
     for (const extension of ['Triads', '7ths']) {

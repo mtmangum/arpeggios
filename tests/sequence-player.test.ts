@@ -22,6 +22,7 @@ function fakeAudio(overrides: Overrides = {}) {
     prepare: vi.fn<() => Promise<void>>(overrides.prepare ?? (() => Promise.resolve())),
     pluck,
     stop: vi.fn<() => void>(),
+    release: vi.fn<() => void>(),
   };
   return audio satisfies NoteAudio;
 }
@@ -71,6 +72,43 @@ describe('SequencePlayer', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(h.onNote).toHaveBeenLastCalledWith(sequence.events[2]); // 2.581 s: loop two, note 2
     player.stop();
+  });
+
+  it('lets sounding notes ring out when stopped with ringOut, but still cancels the rest', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = fakeAudio();
+    const player = new SequencePlayer(audio);
+    const h = handlers();
+    await player.play(sequence, bpm, h);
+    await vi.advanceTimersByTimeAsync(600);
+    audio.stop.mockClear();
+    player.stop({ ringOut: true });
+    expect(audio.release).toHaveBeenCalledTimes(1);
+    expect(audio.stop).not.toHaveBeenCalled();
+    expect(player.playing).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    const plucked = audio.pluck.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(audio.pluck).toHaveBeenCalledTimes(plucked);
+  });
+
+  it('cuts off hard on a plain stop, and when the audio cannot release', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = fakeAudio();
+    const player = new SequencePlayer(audio);
+    await player.play(sequence, bpm, handlers());
+    audio.stop.mockClear(); // play() itself clears anything left over first
+    player.stop();
+    expect(audio.stop).toHaveBeenCalledTimes(1);
+    expect(audio.release).not.toHaveBeenCalled();
+
+    const basic = fakeAudio();
+    (basic as { release?: () => void }).release = undefined;
+    const other = new SequencePlayer(basic);
+    await other.play(sequence, bpm, handlers());
+    basic.stop.mockClear();
+    other.stop({ ringOut: true });
+    expect(basic.stop).toHaveBeenCalledTimes(1);
   });
 
   it('cancels everything when stopped', async () => {

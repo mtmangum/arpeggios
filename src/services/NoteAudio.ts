@@ -1,3 +1,5 @@
+import type { GuitarVoice } from './voices';
+
 /** Contract between the sequencer and a sound source, independent of the browser audio engine. */
 export interface NoteAudio {
   /** The audio clock, in seconds. `pluck` times are on this clock. */
@@ -6,6 +8,13 @@ export interface NoteAudio {
   prepare(): Promise<void>;
   /** Starts a plucked note at an audio-clock time (never earlier than `currentTime`). */
   pluck(midi: number, time: number): void;
+  /** Changes the sound of notes plucked from now on; notes already sounding are left alone. */
+  setVoice?(voice: GuitarVoice): void;
+  /**
+   * Cancels notes that have not started sounding yet but lets the ones already sounding ring out
+   * to their natural end, as when a player stops picking. Optional; without it, `stop` is used.
+   */
+  release?(): void;
   /** Silences everything now, including notes scheduled but not yet sounding. */
   stop(): void;
   /**

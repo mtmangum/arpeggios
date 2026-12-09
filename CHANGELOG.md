@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- A Sound select with four guitar voices: Clean (the existing plucked string), Muted (a palm-muted, dull, short note), Overdrive, and Distortion. The driven voices run each note through a distortion curve and a speaker-style low-pass. Changing the sound while playing takes hold on the next note.
+- Stop now lets the notes that are sounding ring out instead of cutting them off. Only notes still waiting for their turn are cancelled. Errors, a stalled browser, and starting a new Play still cut the sound at once.
+
 ## [0.3.1] - 2026-12-08
 
 ### Fixed

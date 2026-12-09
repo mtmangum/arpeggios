@@ -1,9 +1,12 @@
 import type { NoteAudio } from './NoteAudio';
 import { renderPluck } from './pluckSynth';
+import { defaultVoice, distortionCurve, type GuitarVoice } from './voices';
 
 interface Voice {
   source: AudioBufferSourceNode;
   gain: GainNode;
+  /** When the note starts sounding, on the audio clock. */
+  time: number;
 }
 
 /** Each note is loud; the compressor on the output keeps overlapping notes from clipping. */
@@ -15,7 +18,10 @@ export class AudioEngine implements NoteAudio {
   private context?: AudioContext;
   private output?: AudioNode;
   private voices = new Set<Voice>();
-  private buffers = new Map<number, AudioBuffer>();
+  private buffers = new Map<string, AudioBuffer>();
+  /** One amp per driven voice, built on first use and shared by all its notes. */
+  private amps = new Map<string, AudioNode>();
+  private voice: GuitarVoice = defaultVoice;
 
   get currentTime(): number {
     return this.context?.currentTime ?? 0;
@@ -46,6 +52,7 @@ export class AudioEngine implements NoteAudio {
     const context = this.context;
     this.voices.clear();
     this.buffers.clear();
+    this.amps.clear();
     this.context = undefined;
     this.output = undefined;
     // Older Safari returns nothing from close(), so do not assume a promise.
@@ -76,15 +83,21 @@ export class AudioEngine implements NoteAudio {
     return context;
   }
 
+  /** Takes hold on the next note: notes already scheduled or ringing keep the sound they had. */
+  setVoice(voice: GuitarVoice): void {
+    this.voice = voice;
+  }
+
   pluck(midi: number, time: number): void {
     const context = this.context;
     if (!context) throw new Error('Audio is not ready');
+    const sound = this.voice;
     const source = context.createBufferSource();
-    source.buffer = this.buffer(context, midi);
+    source.buffer = this.buffer(context, sound, midi);
     const gain = context.createGain();
     gain.gain.value = voiceGain;
-    source.connect(gain).connect(this.output ?? context.destination);
-    const voice = { source, gain };
+    source.connect(gain).connect(this.destination(context, sound));
+    const voice = { source, gain, time };
     this.voices.add(voice);
     source.onended = () => {
       this.voices.delete(voice);
@@ -95,26 +108,69 @@ export class AudioEngine implements NoteAudio {
   }
 
   stop(): void {
+    this.silence(() => true);
+  }
+
+  /**
+   * Cancels the notes still waiting for their turn; the ones already sounding keep ringing and
+   * free themselves when they end (or are silenced by a later `stop`).
+   */
+  release(): void {
+    const now = this.context?.currentTime ?? 0;
+    this.silence((voice) => voice.time > now);
+  }
+
+  /** Fades out the voices picked by `which` and forgets them. */
+  private silence(which: (voice: Voice) => boolean): void {
     const context = this.context;
     if (!context) return;
     const now = context.currentTime;
-    for (const { source, gain } of this.voices) {
+    for (const voice of [...this.voices]) {
+      if (!which(voice)) continue;
+      const { source, gain } = voice;
       gain.gain.cancelScheduledValues(now);
       gain.gain.setValueAtTime(gain.gain.value, now);
       gain.gain.linearRampToValueAtTime(0, now + fadeOutSeconds);
       source.stop(now + fadeOutSeconds + 0.01);
+      this.voices.delete(voice);
     }
-    this.voices.clear();
   }
 
-  /** Each pitch is rendered once per context, then reused. */
-  private buffer(context: AudioContext, midi: number): AudioBuffer {
-    let buffer = this.buffers.get(midi);
+  /**
+   * Where a voice's notes plug in: straight into the compressor for a clean sound, or into its
+   * amp (distortion curve, speaker low-pass, output level) and on to the compressor.
+   */
+  private destination(context: AudioContext, voice: GuitarVoice): AudioNode {
+    const output = this.output ?? context.destination;
+    if (voice.drive <= 0) return output;
+    let amp = this.amps.get(voice.id);
+    if (!amp) {
+      const shaper = context.createWaveShaper();
+      shaper.curve = distortionCurve(voice.drive);
+      shaper.oversample = '4x';
+      const speaker = context.createBiquadFilter();
+      speaker.type = 'lowpass';
+      speaker.frequency.value = voice.cutoff;
+      const level = context.createGain();
+      level.gain.value = voice.level;
+      shaper.connect(speaker);
+      speaker.connect(level);
+      level.connect(output);
+      amp = shaper;
+      this.amps.set(voice.id, amp);
+    }
+    return amp;
+  }
+
+  /** Each pitch is rendered once per voice and context, then reused. */
+  private buffer(context: AudioContext, voice: GuitarVoice, midi: number): AudioBuffer {
+    const key = `${voice.id}:${midi}`;
+    let buffer = this.buffers.get(key);
     if (!buffer) {
-      const samples = renderPluck(midi, context.sampleRate);
+      const samples = renderPluck(midi, context.sampleRate, voice.pluck);
       buffer = context.createBuffer(1, samples.length, context.sampleRate);
       buffer.copyToChannel(samples, 0);
-      this.buffers.set(midi, buffer);
+      this.buffers.set(key, buffer);
     }
     return buffer;
   }

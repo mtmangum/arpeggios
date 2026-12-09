@@ -74,13 +74,19 @@ export class SequencePlayer {
     return this.run !== undefined;
   }
 
-  stop(): void {
+  /**
+   * Stops playing. With `ringOut`, notes already sounding are left to die away naturally
+   * instead of being cut off (when the audio engine can do that); notes still waiting are
+   * dropped either way.
+   */
+  stop({ ringOut = false }: { ringOut?: boolean } = {}): void {
     this.generation++;
     this.run = undefined;
     clearTimeout(this.timer);
     for (const timer of this.highlights) clearTimeout(timer);
     this.highlights.clear();
-    this.audio.stop();
+    if (ringOut && this.audio.release) this.audio.release();
+    else this.audio.stop();
   }
 
   async play(sequence: TimedSequence, bpm: number, handlers: PlaybackHandlers): Promise<void> {

@@ -147,6 +147,35 @@ describe('AudioEngine', () => {
     expect(fake.sources[0].stop).toHaveBeenCalledTimes(1);
   });
 
+  it('on release, cancels notes still waiting but lets sounding ones ring out', async () => {
+    const engine = await ready();
+    engine.pluck(60, 4.9); // already sounding (the clock is at 5)
+    engine.pluck(64, 5); // starts right now
+    engine.pluck(67, 5.1); // not yet
+    engine.release();
+    const [ringing, atNow, waiting] = fake.sources;
+    expect(ringing.stop).not.toHaveBeenCalled();
+    expect(atNow.stop).not.toHaveBeenCalled();
+    expect(waiting.stop).toHaveBeenCalledTimes(1);
+    expect(fake.gains[2].gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, expect.any(Number));
+    expect(fake.gains[0].gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+  });
+
+  it('still silences ringing notes on a later hard stop, and not twice', async () => {
+    const engine = await ready();
+    engine.pluck(60, 4.9);
+    engine.pluck(67, 5.1);
+    engine.release();
+    engine.stop();
+    for (const source of fake.sources) expect(source.stop).toHaveBeenCalledTimes(1);
+    engine.stop();
+    for (const source of fake.sources) expect(source.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('release before it was ever prepared is harmless', () => {
+    expect(() => new AudioEngine().release()).not.toThrow();
+  });
+
   it('frees a voice when it ends', async () => {
     const engine = await ready();
     engine.pluck(60, 5.5);

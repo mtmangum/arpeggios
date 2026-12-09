@@ -1,4 +1,5 @@
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
+import { guitarVoices } from '../services';
 import { arpeggioPatterns, subdivisions, type Subdivision, type TimedSequence } from '../domain';
 
 const groups = [
@@ -52,6 +53,19 @@ export function PatternControls({
         >
           {subdivisions.map((option) => (
             <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Sound
+        <select
+          value={playback.voiceId}
+          onChange={(event) => playback.setVoice(event.target.value)}
+        >
+          {guitarVoices.map((option) => (
+            <option key={option.id} value={option.id}>
               {option.label}
             </option>
           ))}

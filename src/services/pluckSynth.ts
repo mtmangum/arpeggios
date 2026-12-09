@@ -11,6 +11,11 @@ export interface PluckOptions {
   seconds?: number;
   /** Seconds for the string to fall 60 dB, ignoring the loss from the averaging filter. */
   ringSeconds?: number;
+  /**
+   * How much of the pick's noise burst gets through the softening filter, from 0 (a dull thud)
+   * to 1 (raw, harsh noise). The default is a pick on a nylon-steel string.
+   */
+  brightness?: number;
 }
 
 /** Small deterministic generator, so a given note always renders the same samples. */
@@ -25,7 +30,7 @@ function noise(seed: number): () => number {
 export function renderPluck(
   midi: number,
   sampleRate: number,
-  { seconds = 2.6, ringSeconds = 6 }: PluckOptions = {},
+  { seconds = 2.6, ringSeconds = 6, brightness = 0.55 }: PluckOptions = {},
 ): Float32Array<ArrayBuffer> {
   const length = Math.floor(seconds * sampleRate);
   const out = new Float32Array(length);
@@ -40,7 +45,7 @@ export function renderPluck(
   const burst = whole + 2;
   let soft = 0;
   for (let i = 0; i < Math.min(burst, length); i++) {
-    soft += 0.55 * (next() - soft);
+    soft += brightness * (next() - soft);
     out[i] = soft;
   }
   // Scale the burst so the loudest sample is 0.95; the string only loses energy after that.
