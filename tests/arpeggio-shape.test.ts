@@ -3,7 +3,7 @@ import {
   ArpeggioShape,
   Fretboard,
   PositionWindow,
-  positionForFret,
+  windowStartAt,
   positionStarts,
 } from '../src/domain';
 import { Chord, MusicalKey, Note } from '../src/theory';
@@ -71,21 +71,41 @@ describe('positionStarts', () => {
   });
 });
 
-describe('positionForFret', () => {
-  it('maps every fret to a position that covers it, so a click always lands somewhere', () => {
-    for (let fret = 0; fret <= board.fretCount; fret++) {
-      const start = positionForFret(fret);
-      expect(starts, `fret ${fret}`).toContain(start);
-      expect(new PositionWindow(start, 4).contains(fret), `fret ${fret}`).toBe(true);
-    }
+describe('windowStartAt', () => {
+  it('starts the window at the clicked fret, so the box begins where you point', () => {
+    for (let fret = 1; fret <= 19; fret++) expect(windowStartAt(fret), `fret ${fret}`).toBe(fret);
   });
 
-  it('puts the open strings in the first position, and the lower one where positions overlap', () => {
-    expect(positionForFret(0)).toBe(1);
-    expect(
-      [1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 22].map((fret) => positionForFret(fret)),
-    ).toEqual([1, 1, 5, 5, 9, 9, 13, 13, 17, 17, 19, 19]);
-    expect(positionForFret(19)).toBe(17); // 19 and 20 are in both 17–20 and 19–22
+  it('treats the open strings as fret 1, the first position', () => {
+    expect(windowStartAt(0)).toBe(1);
+  });
+
+  it('pulls the window down near the top so it still fits on the neck', () => {
+    expect([20, 21, 22].map((fret) => windowStartAt(fret))).toEqual([19, 19, 19]);
+    expect(windowStartAt(10, new Fretboard(undefined, 12))).toBe(9);
+    expect(new PositionWindow(windowStartAt(22), 4).end).toBe(22);
+  });
+
+  it('always gives a window that covers the clicked fret', () => {
+    for (let fret = 0; fret <= board.fretCount; fret++)
+      expect(new PositionWindow(windowStartAt(fret), 4).contains(fret), `fret ${fret}`).toBe(true);
+  });
+});
+
+describe('ArpeggioShape from any start fret', () => {
+  it('holds every chord tone wherever the window starts, in all keys, both modes, triads and sevenths', () => {
+    for (let index = 0; index < MusicalKey.count; index++) {
+      for (const mode of ['major', 'minor'] as const) {
+        const key = new MusicalKey(index, mode);
+        for (const chord of [...key.chords, ...key.seventhChords]) {
+          for (let start = 1; start <= 19; start++) {
+            const shape = ArpeggioShape.forChord(chord, start);
+            const roles = new Set(shape.notes.map((n) => n.tone.role));
+            expect(roles.size, `${chord.name} @${start}`).toBe(chord.notes.length);
+          }
+        }
+      }
+    }
   });
 });
 

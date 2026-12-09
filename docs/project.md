@@ -32,8 +32,9 @@ tests/                Theory tests and the boundary test
 - `PositionWindow(start, span)`: `span` consecutive frets from `start` (index finger). Only the first position (`start` 1) includes the open strings. `label` gives the fret range for display (`0–4`, `5–8`).
 - `positionStarts(fretboard?, span = 4)`: first frets of the positions that tile the neck. On a 22-fret neck: 1, 5, 9, 13, 17, 19 (0–4, 5–8, 9–12, 13–16, 17–20, 19–22; the last one overlaps so the top frets are reachable).
 - `ArpeggioShape.forChord(chord, start, fretboard?, span = 4)`: the chord tones inside that window. `notes` holds one note per pitch, low to high; `ascending`, `descending`, and `has(note)` build on it. Where two strings give the same pitch, the lower fret wins.
-- Every window of every chord in all 12 keys, both modes, triads and sevenths holds every chord tone (checked: 0 of 2,016 incomplete). Boxes have 4–10 notes.
-- The UI offers All plus one button per position. The earlier Low/Middle/High regions were dropped: they left frets 9–11 and 16–22 unreachable.
+- Boxes have 4–10 notes.
+- `windowStartAt(fret)`: where a window starts when the neck is clicked: at that fret (open strings count as fret 1; near the top it is pulled down to fret 19 so the box fits). Every start from 1 to 19 holds every chord tone (checked for all chords in all keys), so any click gives a complete box.
+- The UI offers All plus one preset button per tiled position, and the neck itself is clickable: hover previews the box that would start at that fret, a click chooses it. The earlier Low/Middle/High regions were dropped: they left frets 9–11 and 16–22 unreachable.
 
 ### Pattern API
 

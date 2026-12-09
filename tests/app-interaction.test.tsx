@@ -51,21 +51,37 @@ describe('clicking the neck', () => {
     [...document.querySelectorAll('.fretboard-panel .mode-switch button')]
       .filter((b) => b.getAttribute('aria-pressed') === 'true')
       .map((b) => b.textContent);
+  const summary = () => document.querySelector('.shape-summary')?.textContent;
 
-  it('chooses the position under the click, the same as its button', () => {
+  it('starts the box at the fret clicked', () => {
     render(<App />);
     expect(pressed()).toEqual(['All']);
     fireEvent.click(hit(10));
-    expect(pressed()).toEqual(['9–12']);
+    expect(summary()).toMatch(/^Frets 10–13 /);
+    expect(pressed()).toEqual([]); // not one of the preset ranges
     expect(document.querySelector('.fretboard .window:not(.preview)')).not.toBeNull();
+    fireEvent.click(hit(7));
+    expect(summary()).toMatch(/^Frets 7–10 /);
+  });
+
+  it('lights the matching button when the click lands on a preset start', () => {
+    render(<App />);
+    fireEvent.click(hit(9));
+    expect(pressed()).toEqual(['9–12']);
     fireEvent.click(hit(0));
     expect(pressed()).toEqual(['0–4']);
-    fireEvent.click(hit(21));
+    expect(summary()).toMatch(/^Frets 1–4 plus open strings/);
+    fireEvent.click(hit(22));
     expect(pressed()).toEqual(['19–22']);
-    fireEvent.click(hit(19));
-    expect(pressed()).toEqual(['17–20']);
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     expect(pressed()).toEqual(['All']);
+  });
+
+  it('keeps the preset buttons working alongside', () => {
+    render(<App />);
+    fireEvent.click(hit(6));
+    fireEvent.click(screen.getByRole('button', { name: 'Frets 13–16' }));
+    expect(summary()).toMatch(/^Frets 13–16 /);
   });
 
   it('covers the whole neck with click areas, open strings to the last fret', () => {
@@ -73,7 +89,7 @@ describe('clicking the neck', () => {
     expect(document.querySelectorAll('.fretboard .hit')).toHaveLength(23);
   });
 
-  it('previews the position under the pointer without choosing it', () => {
+  it('previews the window that would start under the pointer, without choosing it', () => {
     render(<App />);
     fireEvent.mouseEnter(hit(14));
     expect(document.querySelectorAll('.fretboard .window.preview')).toHaveLength(1);
@@ -82,12 +98,12 @@ describe('clicking the neck', () => {
     expect(document.querySelectorAll('.fretboard .window.preview')).toHaveLength(0);
   });
 
-  it('does not preview the position that is already chosen', () => {
+  it('does not preview the box that is already chosen', () => {
     render(<App />);
     fireEvent.click(hit(6));
-    fireEvent.mouseEnter(hit(7));
+    fireEvent.mouseEnter(hit(6));
     expect(document.querySelectorAll('.fretboard .window.preview')).toHaveLength(0);
-    fireEvent.mouseEnter(hit(11));
+    fireEvent.mouseEnter(hit(7));
     expect(document.querySelectorAll('.fretboard .window.preview')).toHaveLength(1);
   });
 });

@@ -57,7 +57,7 @@ export default function App() {
         <p className="hint shape-summary">
           {shape
             ? `Frets ${shape.window.start}–${shape.window.end}${shape.window.includesOpen ? ' plus open strings' : ''} · ${shape.notes.length} notes in this box`
-            : 'Every position of this chord. Pick a fret range or click the neck.'}
+            : 'Every position of this chord. Click a fret to start a box there, or pick a range.'}
         </p>
         <FretboardView
           chord={chord}

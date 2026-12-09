@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   Fretboard,
   defaultSpan,
-  positionForFret,
+  windowStartAt,
   type ArpeggioShape,
   type ChordRole,
 } from '../domain';
@@ -58,8 +58,8 @@ export function FretboardView({
   /** The note sounding now, drawn lit. */
   active?: { string: number; fret: number } | null;
   /**
-   * When given, the neck itself is clickable: pointing at it previews the position under the
-   * cursor and clicking chooses it. Keyboard users have the position buttons instead.
+   * When given, the neck itself is clickable: pointing at a fret previews a window starting
+   * there, and clicking chooses it. Keyboard users have the position buttons instead.
    */
   onSelectPosition?: (start: number) => void;
   fretboard?: Fretboard;
@@ -187,7 +187,7 @@ export function FretboardView({
           ))}
         {onSelectPosition &&
           frets.map((fret) => {
-            const start = positionForFret(fret, fretboard);
+            const start = windowStartAt(fret, fretboard);
             return (
               <rect
                 key={`hit${fret}`}

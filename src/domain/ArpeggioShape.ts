@@ -22,17 +22,17 @@ export function positionStarts(fretboard = new Fretboard(), span = defaultSpan):
 }
 
 /**
- * The position that covers a fret, for choosing a position by clicking the neck. Where two
- * positions overlap, the lower one wins; the open strings belong to the first position.
+ * Where a window starts when you click a fret: at that fret, so the box begins where you point.
+ * The open strings count as fret 1 (the first position takes them in), and near the top of the
+ * neck the window is pulled down so it still fits.
  */
-export function positionForFret(
+export function windowStartAt(
   fret: number,
   fretboard = new Fretboard(),
   span = defaultSpan,
 ): number {
-  const starts = positionStarts(fretboard, span);
-  const found = starts.find((start) => fret <= start + span - 1);
-  return found ?? starts[starts.length - 1];
+  const last = Math.max(1, fretboard.fretCount - span + 1);
+  return Math.min(Math.max(fret, 1), last);
 }
 
 /** A run of consecutive frets one hand position covers, index finger on `start`. */
