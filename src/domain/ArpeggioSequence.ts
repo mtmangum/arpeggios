@@ -37,6 +37,8 @@ export interface TimedSequence {
   readonly totalBeats: number;
   durationSeconds(bpm: number): number;
   toTab(labels?: readonly string[]): string;
+  /** Event indexes a bar line is drawn before in the tab, if the sequence has bars. */
+  readonly barStarts?: ReadonlySet<number>;
   /** What to call each part of the sequence (the chords of a progression), if it has parts. */
   readonly partLabels?: readonly string[];
 }
@@ -53,13 +55,33 @@ export function renderTab(
   return labels
     .map((label, string) => {
       const cells = events.map(({ note }, index) => {
-        const cell = note.string === string ? String(note.fret).padStart(3, '-') : '---';
+        const cell =
+          note.string === string
+            ? String(note.fret).padStart(tabCellWidth, '-')
+            : '-'.repeat(tabCellWidth);
         return barStarts.has(index) && index > 0 ? `-|${cell}` : cell;
       });
       return `${label}|${cells.join('')}-|`;
     })
     .reverse()
     .join('\n');
+}
+
+/** Width of one event's cell in the tab, and of the string name and bar that start each line. */
+export const tabCellWidth = 3;
+export const tabLinePrefix = 2;
+
+/**
+ * Where an event's cell starts in a line of the tab, in characters, and how wide it is: three
+ * characters, after two for the string name and its bar, and two more for each bar line before it.
+ */
+export function tabCell(
+  index: number,
+  barStarts: ReadonlySet<number> = new Set(),
+): { column: number; width: number } {
+  let bars = 0;
+  for (const start of barStarts) if (start > 0 && start <= index) bars++;
+  return { column: tabLinePrefix + tabCellWidth * index + 2 * bars, width: tabCellWidth };
 }
 
 /** A pattern played over one arpeggio box: a timed list of notes that loops. */

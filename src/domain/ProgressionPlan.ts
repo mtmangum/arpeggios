@@ -48,7 +48,7 @@ export interface GuideTone {
 /** A whole progression as one loop: each chord's bar, one after another. */
 export class ProgressionSequence implements TimedSequence {
   readonly events: readonly SequenceEvent[];
-  private readonly barStarts: ReadonlySet<number>;
+  readonly barStarts: ReadonlySet<number>;
 
   constructor(
     readonly steps: readonly PlanStep[],

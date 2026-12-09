@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.1] - 2026-12-09
+
+### Changed
+
+- While playing, the tab and the notation scroll sideways to keep the sounding note in view, turning the page when it nears the edge and going back when the loop restarts. A card you scroll yourself is left alone for three seconds, and people who prefer less motion get an instant jump.
+
 ## [0.8.0] - 2026-12-09
 
 ### Added

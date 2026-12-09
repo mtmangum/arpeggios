@@ -1,7 +1,15 @@
+import { useRef } from 'react';
+import { useFollowActive } from '../hooks/useFollowActive';
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
 import { NotationView } from './notation/NotationView';
 import { TempoControl } from './TempoControl';
-import { arpeggioPatterns, subdivisions, type Subdivision, type TimedSequence } from '../domain';
+import {
+  arpeggioPatterns,
+  subdivisions,
+  tabCell,
+  type Subdivision,
+  type TimedSequence,
+} from '../domain';
 
 const groups = [
   { label: 'Up the box', patterns: arpeggioPatterns.filter((p) => p.kind === 'ladder') },
@@ -90,6 +98,23 @@ export function PatternReadout({
   playback: PatternPlayback;
   emptyMessage: string;
 }) {
+  // While playing, the tab scrolls to keep the sounding note's column in view. The text is
+  // monospace, so a column is the same number of pixels wherever it is.
+  const tabRef = useRef<HTMLPreElement>(null);
+  useFollowActive(tabRef, playback.active?.index, (card, index) => {
+    const line = sequence?.toTab().split('\n')[0];
+    if (!sequence || !line) return undefined;
+    const style = getComputedStyle(card);
+    const padding = parseFloat(style.paddingLeft) || 0;
+    const text = card.scrollWidth - padding - (parseFloat(style.paddingRight) || 0);
+    const character = text / line.length;
+    const cell = tabCell(index, sequence.barStarts);
+    return {
+      start: padding + cell.column * character,
+      end: padding + (cell.column + cell.width) * character,
+    };
+  });
+
   return (
     <div className="pattern-readout">
       {playback.error && (
@@ -107,7 +132,7 @@ export function PatternReadout({
             {playback.playing && ' · change anything and it carries on'}
           </p>
           <div className="readout-pair">
-            <pre className="tab" aria-label="Tab">
+            <pre className="tab" aria-label="Tab" ref={tabRef}>
               {sequence.toTab()}
             </pre>
             <NotationView

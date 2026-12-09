@@ -251,3 +251,60 @@ describe('progression mode', () => {
     expect(document.querySelectorAll('.fretboard .mark').length).toBeGreaterThan(0);
   });
 });
+
+describe('the tab and the notation follow the playing note', () => {
+  const scrolled: { card: Element; left: number }[] = [];
+  const widths = { scrollWidth: 4000, clientWidth: 300 };
+  const originals = new Map<string, PropertyDescriptor | undefined>();
+
+  beforeEach(() => {
+    scrolled.length = 0;
+    // jsdom has no layout: say the cards hold far more than they show, and record the scrolls.
+    for (const name of ['scrollWidth', 'clientWidth'] as const) {
+      originals.set(name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get: () => widths[name],
+      });
+    }
+    Element.prototype.scrollTo = function (this: Element, options?: ScrollToOptions | number) {
+      scrolled.push({ card: this, left: typeof options === 'object' ? (options.left ?? 0) : 0 });
+    } as typeof Element.prototype.scrollTo;
+  });
+  afterEach(() => {
+    for (const [name, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      else Reflect.deleteProperty(HTMLElement.prototype, name);
+    }
+    Reflect.deleteProperty(Element.prototype, 'scrollTo');
+  });
+
+  const tab = () => document.querySelector('.readout-pair .tab')!;
+  const staff = () => document.querySelector('.notation-scroll')!;
+
+  it('scrolls both cards ahead as the notes go by, and stops when playback does', async () => {
+    window.history.replaceState(null, '', '/?rhythm=sixteenth&view=progression');
+    render(<App />);
+    fireEvent.click(playButton());
+    await wait(4000);
+    const forTab = scrolled.filter((s) => s.card === tab());
+    const forStaff = scrolled.filter((s) => s.card === staff());
+    expect(forTab.length).toBeGreaterThan(0);
+    expect(forStaff.length).toBeGreaterThan(0);
+    // Always forward while the notes advance (nothing here is the loop starting again).
+    expect(forTab.map((s) => s.left)).toEqual([...forTab.map((s) => s.left)].sort((a, b) => a - b));
+    for (const s of scrolled) expect(s.left).toBeGreaterThanOrEqual(0);
+
+    fireEvent.click(playButton());
+    await wait(100);
+    const after = scrolled.length;
+    await wait(3000);
+    expect(scrolled.length).toBe(after);
+  });
+
+  it('does not scroll anything before Play', async () => {
+    render(<App />);
+    await wait(2000);
+    expect(scrolled).toHaveLength(0);
+  });
+});

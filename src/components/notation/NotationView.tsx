@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useFollowActive } from '../../hooks/useFollowActive';
 import type { SequenceEvent } from '../../domain';
 import { glyphs, type Glyph } from './glyphs';
 import {
@@ -63,9 +64,22 @@ export function NotationView({
   );
   const staffSteps = [0, 2, 4, 6, 8];
 
+  // While playing, the card scrolls to keep the sounding note in view.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  useFollowActive(cardRef, active, (card, index) => {
+    const note = layout.notes.find((candidate) => candidate.index === index);
+    const svg = svgRef.current;
+    if (!note || !svg) return undefined;
+    const origin =
+      svg.getBoundingClientRect().left - card.getBoundingClientRect().left + card.scrollLeft;
+    return { start: origin + note.x, end: origin + note.x + noteheadWidth };
+  });
+
   return (
-    <div className="notation-scroll">
+    <div className="notation-scroll" ref={cardRef}>
       <svg
+        ref={svgRef}
         className="notation"
         width={layout.width}
         height={layout.height}
