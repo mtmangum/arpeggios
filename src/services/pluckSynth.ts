@@ -25,7 +25,7 @@ function noise(seed: number): () => number {
 export function renderPluck(
   midi: number,
   sampleRate: number,
-  { seconds = 2.4, ringSeconds = 3 }: PluckOptions = {},
+  { seconds = 2.6, ringSeconds = 6 }: PluckOptions = {},
 ): Float32Array<ArrayBuffer> {
   const length = Math.floor(seconds * sampleRate);
   const out = new Float32Array(length);

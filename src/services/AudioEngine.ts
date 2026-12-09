@@ -6,12 +6,14 @@ interface Voice {
   gain: GainNode;
 }
 
-const voiceGain = 0.3;
+/** Each note is loud; the compressor on the output keeps overlapping notes from clipping. */
+const voiceGain = 0.8;
 const fadeOutSeconds = 0.03;
 
 /** Owns browser audio resources; created lazily after a user gesture. */
 export class AudioEngine implements NoteAudio {
   private context?: AudioContext;
+  private output?: AudioNode;
   private voices = new Set<Voice>();
   private buffers = new Map<number, AudioBuffer>();
 
@@ -19,9 +21,40 @@ export class AudioEngine implements NoteAudio {
     return this.context?.currentTime ?? 0;
   }
 
+  /**
+   * Must be called straight from a click or key press. Safari only lets audio start if the
+   * context is created, unlocked, and resumed inside that gesture, so nothing here may wait
+   * before the first three steps. Throws if the browser still blocks audio afterwards.
+   */
   async prepare(): Promise<void> {
-    this.context ??= new AudioContext();
-    await this.context.resume();
+    if (!this.context) {
+      const Context =
+        globalThis.AudioContext ??
+        (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Context) throw new Error('this browser has no Web Audio');
+      const context = new Context();
+      const compressor = context.createDynamicsCompressor();
+      compressor.threshold.value = -12;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.15;
+      compressor.connect(context.destination);
+      this.output = compressor;
+      this.context = context;
+      // Playing one silent sample inside the gesture is what unlocks Safari (and older iOS).
+      const silent = context.createBufferSource();
+      silent.buffer = context.createBuffer(1, 1, context.sampleRate);
+      silent.connect(context.destination);
+      silent.start(0);
+    }
+    const context = this.context;
+    await context.resume();
+    // Safari can settle a moment after resume() resolves; give it a short grace period.
+    for (let waited = 0; context.state !== 'running' && waited < 300; waited += 50)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    if (context.state !== 'running')
+      throw new Error(`the browser is blocking audio (${context.state})`);
   }
 
   pluck(midi: number, time: number): void {
@@ -31,7 +64,7 @@ export class AudioEngine implements NoteAudio {
     source.buffer = this.buffer(context, midi);
     const gain = context.createGain();
     gain.gain.value = voiceGain;
-    source.connect(gain).connect(context.destination);
+    source.connect(gain).connect(this.output ?? context.destination);
     const voice = { source, gain };
     this.voices.add(voice);
     source.onended = () => {

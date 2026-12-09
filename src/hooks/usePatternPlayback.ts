@@ -29,11 +29,12 @@ export function usePatternPlayback(): PatternPlayback {
 
   const play = useCallback(
     (sequence: ArpeggioSequence, bpm: number) => {
-      const fail = () => {
+      const fail = (error: unknown) => {
         player.stop();
         setPlaying(false);
         setActive(null);
-        setError(audioError);
+        const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
+        setError(audioError + reason);
       };
       setError('');
       setPlaying(true);

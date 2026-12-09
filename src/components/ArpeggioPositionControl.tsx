@@ -1,9 +1,8 @@
-import { PositionWindow, positionStarts } from '../domain';
+import { PositionWindow, defaultSpan, positionStarts } from '../domain';
 
 export type PositionChoice = number | 'all';
 
-const span = 4;
-const windows = positionStarts(undefined, span).map((start) => new PositionWindow(start, span));
+const windows = positionStarts().map((start) => new PositionWindow(start, defaultSpan));
 
 /** All, then one button per position, labelled by the frets it covers. */
 export function ArpeggioPositionControl({

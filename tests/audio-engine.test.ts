@@ -10,11 +10,31 @@ function installFakeAudioContext() {
   const sources: any[] = [];
   const gains: any[] = [];
   const buffers: any[] = [];
+  const compressors: any[] = [];
+  const destinations: any[] = [];
   class FakeAudioContext {
+    static state = 'running';
+    state = FakeAudioContext.state;
     currentTime = 5;
     sampleRate = 8000;
-    destination = fakeNode();
+    destination = (() => {
+      const node = fakeNode();
+      destinations.push(node);
+      return node;
+    })();
     resume = vi.fn().mockResolvedValue(undefined);
+    createDynamicsCompressor = vi.fn(() => {
+      const compressor = {
+        ...fakeNode(),
+        threshold: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 0 },
+        attack: { value: 0 },
+        release: { value: 0 },
+      };
+      compressors.push(compressor);
+      return compressor;
+    });
     createBuffer = vi.fn((_channels: number, length: number) => {
       const buffer = { length, copyToChannel: vi.fn() };
       buffers.push(buffer);
@@ -40,10 +60,29 @@ function installFakeAudioContext() {
     });
   }
   vi.stubGlobal('AudioContext', FakeAudioContext);
-  return { sources, gains, buffers };
+  const setState = (state: string) => {
+    FakeAudioContext.state = state;
+  };
+  return {
+    setState,
+    sources,
+    gains,
+    buffers,
+    compressors,
+    destinations,
+  };
 }
 
 let fake: ReturnType<typeof installFakeAudioContext>;
+
+/** Prepares an engine, then forgets the silent unlock note so tests see only the notes they play. */
+async function ready() {
+  const engine = new AudioEngine();
+  await engine.prepare();
+  fake.sources.length = 0;
+  fake.buffers.length = 0;
+  return engine;
+}
 beforeEach(() => {
   fake = installFakeAudioContext();
 });
@@ -58,17 +97,25 @@ describe('AudioEngine', () => {
     expect(engine.currentTime).toBe(5);
   });
 
+  it('routes every note through a compressor to the speakers', async () => {
+    const engine = await ready();
+    engine.pluck(60, 5.5);
+    const [gain] = fake.gains;
+    const [compressor] = fake.compressors;
+    expect(gain.connect).toHaveBeenCalledWith(compressor);
+    expect(compressor.connect).toHaveBeenCalledWith(fake.destinations[0]);
+    expect(compressor.ratio.value).toBeGreaterThan(1);
+  });
+
   it('starts each note at the requested audio time', async () => {
-    const engine = new AudioEngine();
-    await engine.prepare();
+    const engine = await ready();
     engine.pluck(60, 5.5);
     engine.pluck(64, 5.75);
     expect(fake.sources.map((s) => s.start.mock.calls[0][0])).toEqual([5.5, 5.75]);
   });
 
   it('renders each pitch once and reuses it', async () => {
-    const engine = new AudioEngine();
-    await engine.prepare();
+    const engine = await ready();
     engine.pluck(60, 5.5);
     engine.pluck(60, 6);
     engine.pluck(62, 6.5);
@@ -78,8 +125,7 @@ describe('AudioEngine', () => {
   });
 
   it('fades out and stops every voice, including ones not yet sounding', async () => {
-    const engine = new AudioEngine();
-    await engine.prepare();
+    const engine = await ready();
     engine.pluck(60, 5.5);
     engine.pluck(64, 9);
     engine.stop();
@@ -96,8 +142,7 @@ describe('AudioEngine', () => {
   });
 
   it('frees a voice when it ends', async () => {
-    const engine = new AudioEngine();
-    await engine.prepare();
+    const engine = await ready();
     engine.pluck(60, 5.5);
     const [source] = fake.sources;
     const [gain] = fake.gains;
@@ -106,6 +151,39 @@ describe('AudioEngine', () => {
     expect(gain.disconnect).toHaveBeenCalled();
     engine.stop();
     expect(source.stop).not.toHaveBeenCalled();
+  });
+
+  it('unlocks audio inside the gesture, before anything has been awaited', () => {
+    const engine = new AudioEngine();
+    const pending = engine.prepare();
+    // Safari needs the silent note started synchronously within the click.
+    expect(fake.sources).toHaveLength(1);
+    expect(fake.sources[0].start).toHaveBeenCalledWith(0);
+    return pending;
+  });
+
+  it('reports blocked audio instead of staying silent', async () => {
+    vi.useFakeTimers();
+    fake.setState('suspended');
+    const engine = new AudioEngine();
+    const result = expect(engine.prepare()).rejects.toThrow('blocking audio (suspended)');
+    await vi.advanceTimersByTimeAsync(400);
+    await result;
+    vi.useRealTimers();
+  });
+
+  it('falls back to the prefixed constructor in older Safari', async () => {
+    const Context = (globalThis as any).AudioContext;
+    vi.stubGlobal('AudioContext', undefined);
+    vi.stubGlobal('webkitAudioContext', Context);
+    const engine = new AudioEngine();
+    await expect(engine.prepare()).resolves.toBeUndefined();
+  });
+
+  it('says so when the browser has no Web Audio at all', async () => {
+    vi.stubGlobal('AudioContext', undefined);
+    vi.stubGlobal('webkitAudioContext', undefined);
+    await expect(new AudioEngine().prepare()).rejects.toThrow('no Web Audio');
   });
 
   it('stopping before it was ever prepared is harmless', () => {

@@ -1,12 +1,15 @@
 import type { Chord } from '../theory';
 import { Fretboard, type FretNote } from './Fretboard';
 
+/** Frets in one position window: the reach of one hand position. */
+export const defaultSpan = 4;
+
 /**
  * The first frets of the positions that tile the neck: consecutive windows of `span` frets
  * (1–4, 5–8, and so on). If the last full window stops short of the top fret, one more window
  * ends on the top fret, overlapping its neighbour, so every fret is in some position.
  */
-export function positionStarts(fretboard = new Fretboard(), span = 4): number[] {
+export function positionStarts(fretboard = new Fretboard(), span = defaultSpan): number[] {
   const starts: number[] = [];
   let start = 1;
   while (start + span - 1 <= fretboard.fretCount) {
@@ -16,6 +19,20 @@ export function positionStarts(fretboard = new Fretboard(), span = 4): number[] 
   const last = fretboard.fretCount - span + 1;
   if (starts.length === 0 || starts[starts.length - 1] < last) starts.push(Math.max(1, last));
   return starts;
+}
+
+/**
+ * The position that covers a fret, for choosing a position by clicking the neck. Where two
+ * positions overlap, the lower one wins; the open strings belong to the first position.
+ */
+export function positionForFret(
+  fret: number,
+  fretboard = new Fretboard(),
+  span = defaultSpan,
+): number {
+  const starts = positionStarts(fretboard, span);
+  const found = starts.find((start) => fret <= start + span - 1);
+  return found ?? starts[starts.length - 1];
 }
 
 /** A run of consecutive frets one hand position covers, index finger on `start`. */
@@ -62,7 +79,7 @@ export class ArpeggioShape {
     chord: Chord,
     start: number,
     fretboard = new Fretboard(),
-    span = 4,
+    span = defaultSpan,
   ): ArpeggioShape {
     if (!Number.isInteger(start) || start < 1 || start + span - 1 > fretboard.fretCount)
       throw new Error(`Invalid position: ${start}`);

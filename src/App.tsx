@@ -57,9 +57,14 @@ export default function App() {
         <p className="hint shape-summary">
           {shape
             ? `Frets ${shape.window.start}–${shape.window.end}${shape.window.includesOpen ? ' plus open strings' : ''} · ${shape.notes.length} notes in this box`
-            : 'Every position of this chord across the neck. Pick a fret range to see one arpeggio box.'}
+            : 'Every position of this chord. Pick a fret range or click the neck.'}
         </p>
-        <FretboardView chord={chord} shape={shape} active={playback.active?.note} />
+        <FretboardView
+          chord={chord}
+          shape={shape}
+          active={playback.active?.note}
+          onSelectPosition={setPosition}
+        />
       </section>
       <PatternPanel shape={shape} playback={playback} />
       <footer className="site-footer">

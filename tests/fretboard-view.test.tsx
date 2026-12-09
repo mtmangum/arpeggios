@@ -60,3 +60,13 @@ describe('FretboardView with an arpeggio shape', () => {
     expect(html).not.toContain('is-dim');
   });
 });
+
+describe('FretboardView click areas', () => {
+  it('has none unless asked, so a plain view is not interactive', () => {
+    const chord = new Chord(new Note('C'), 'major', 'I');
+    expect(renderToStaticMarkup(<FretboardView chord={chord} />)).not.toContain('class="hit"');
+    expect(
+      renderToStaticMarkup(<FretboardView chord={chord} onSelectPosition={() => undefined} />),
+    ).toContain('class="hit"');
+  });
+});

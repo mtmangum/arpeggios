@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { themeOptions, type ThemePreference } from '../config/themes';
+import { Logo } from './Logo';
 import { useTheme } from '../hooks/useTheme';
 
 function swatchStyle(option: (typeof themeOptions)[number]) {
@@ -45,7 +46,7 @@ export function AppHeader() {
     <header className="masthead">
       <a className="brand-lockup" href="./" aria-label="Arpeggio Atlas home">
         <span className="brand-icon" aria-hidden="true">
-          ♮
+          <Logo />
         </span>
         <div className="brand-copy">
           <span className="brand">Arpeggio Atlas</span>

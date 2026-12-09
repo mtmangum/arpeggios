@@ -222,8 +222,10 @@ main {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  font-size: 30px;
-  line-height: 1;
+}
+.brand-logo {
+  width: 30px;
+  height: 30px;
 }
 .panel {
   background: var(--panel);
@@ -1171,4 +1173,19 @@ h2 {
    title, so panel contents start where they do in Chord Atlas. */
 .section-heading .mode-switch {
   margin-block: -8px;
+}
+
+/* Clickable neck: only the hit areas take the pointer; notes, wires, and strings pass it through. */
+.fretboard * {
+  pointer-events: none;
+}
+.fretboard .hit {
+  pointer-events: all;
+  fill: transparent;
+  cursor: pointer;
+}
+.fretboard .window.preview {
+  fill-opacity: 0.08;
+  stroke-dasharray: 5 4;
+  stroke-opacity: 0.55;
 }

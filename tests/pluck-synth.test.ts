@@ -44,7 +44,7 @@ describe('pluck synth', () => {
     expect(peak(0, 4000)).toBeGreaterThan(0.2);
     expect(peak(0, samples.length)).toBeLessThanOrEqual(1);
     expect(peak(sampleRate, sampleRate + 4000)).toBeLessThan(peak(0, 4000));
-    expect(samples[samples.length - 1]).toBe(0);
+    expect(Math.abs(samples[samples.length - 1])).toBe(0);
     expect(samples.every(Number.isFinite)).toBe(true);
   });
 

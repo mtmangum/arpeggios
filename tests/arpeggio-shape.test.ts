@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ArpeggioShape, Fretboard, PositionWindow, positionStarts } from '../src/domain';
+import {
+  ArpeggioShape,
+  Fretboard,
+  PositionWindow,
+  positionForFret,
+  positionStarts,
+} from '../src/domain';
 import { Chord, MusicalKey, Note } from '../src/theory';
 
 const board = new Fretboard();
@@ -62,6 +68,24 @@ describe('positionStarts', () => {
   it('keeps every window on the neck and in ascending order', () => {
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
     expect(positionStarts(new Fretboard(undefined, 12), 4)).toEqual([1, 5, 9]);
+  });
+});
+
+describe('positionForFret', () => {
+  it('maps every fret to a position that covers it, so a click always lands somewhere', () => {
+    for (let fret = 0; fret <= board.fretCount; fret++) {
+      const start = positionForFret(fret);
+      expect(starts, `fret ${fret}`).toContain(start);
+      expect(new PositionWindow(start, 4).contains(fret), `fret ${fret}`).toBe(true);
+    }
+  });
+
+  it('puts the open strings in the first position, and the lower one where positions overlap', () => {
+    expect(positionForFret(0)).toBe(1);
+    expect(
+      [1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 22].map((fret) => positionForFret(fret)),
+    ).toEqual([1, 1, 5, 5, 9, 9, 13, 13, 17, 17, 19, 19]);
+    expect(positionForFret(19)).toBe(17); // 19 and 20 are in both 17–20 and 19–22
   });
 });
 

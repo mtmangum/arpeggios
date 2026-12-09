@@ -1,4 +1,11 @@
-import { Fretboard, type ArpeggioShape, type ChordRole } from '../domain';
+import { useState } from 'react';
+import {
+  Fretboard,
+  defaultSpan,
+  positionForFret,
+  type ArpeggioShape,
+  type ChordRole,
+} from '../domain';
 import type { Chord } from '../theory';
 import {
   boardHeight,
@@ -42,6 +49,7 @@ export function FretboardView({
   chord,
   shape,
   active,
+  onSelectPosition,
   fretboard = new Fretboard(),
 }: {
   chord: Chord;
@@ -49,8 +57,14 @@ export function FretboardView({
   shape?: ArpeggioShape;
   /** The note sounding now, drawn lit. */
   active?: { string: number; fret: number } | null;
+  /**
+   * When given, the neck itself is clickable: pointing at it previews the position under the
+   * cursor and clicking chooses it. Keyboard users have the position buttons instead.
+   */
+  onSelectPosition?: (start: number) => void;
   fretboard?: Fretboard;
 }) {
+  const [hover, setHover] = useState<number | null>(null);
   const { fretCount, stringCount } = fretboard;
   const { width, nutX, endX, top } = geometry;
   const height = boardHeight(stringCount);
@@ -62,6 +76,14 @@ export function FretboardView({
     shape &&
     windowBounds(shape.window.start, shape.window.end, shape.window.includesOpen, fretCount);
   const inlayX = (fret: number) => noteX(fret, fretCount);
+  const preview =
+    onSelectPosition && hover !== null && hover !== shape?.window.start
+      ? windowBounds(hover, hover + defaultSpan - 1, hover === 1, fretCount)
+      : undefined;
+  const hitBounds = (fret: number) => {
+    const left = fret === 0 ? 0 : fretX(fret - 1, fretCount);
+    return { x: left, width: (fret === 0 ? nutX : fretX(fret, fretCount)) - left };
+  };
 
   return (
     <div className="fretboard-scroll">
@@ -69,6 +91,7 @@ export function FretboardView({
         className="fretboard"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
+        onMouseLeave={onSelectPosition && (() => setHover(null))}
         aria-label={
           shape
             ? `${chord.name} arpeggio, frets ${shape.window.start} to ${shape.window.end}: ${shape.notes.map((n) => n.tone.note.name).join(', ')}`
@@ -88,6 +111,16 @@ export function FretboardView({
             x={band.x}
             y={top - 14}
             width={band.width}
+            height={bottom - top + 28}
+            rx="8"
+          />
+        )}
+        {preview && (
+          <rect
+            className="window preview"
+            x={preview.x}
+            y={top - 14}
+            width={preview.width}
             height={bottom - top + 28}
             rx="8"
           />
@@ -152,6 +185,23 @@ export function FretboardView({
               {fret}
             </text>
           ))}
+        {onSelectPosition &&
+          frets.map((fret) => {
+            const start = positionForFret(fret, fretboard);
+            return (
+              <rect
+                key={`hit${fret}`}
+                className="hit"
+                data-fret={fret}
+                aria-hidden="true"
+                {...hitBounds(fret)}
+                y={top - 14}
+                height={bottom - top + 28}
+                onMouseEnter={() => setHover(start)}
+                onClick={() => onSelectPosition(start)}
+              />
+            );
+          })}
         {notes.map(({ string, fret, tone }) => (
           <g
             key={`${string}-${fret}`}
