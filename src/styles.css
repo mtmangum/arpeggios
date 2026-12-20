@@ -426,6 +426,15 @@ h2 {
   font-size: 19px;
   line-height: 26px;
 }
+/* Ninth chords have long names (Bm7♭5♭9), so seven fit across by setting them smaller. */
+.chord.long strong {
+  font-size: 18px;
+  line-height: 26px;
+}
+.chord.longer strong {
+  font-size: 15px;
+  line-height: 26px;
+}
 .quality {
   font-size: 12px;
   color: var(--muted);
@@ -764,6 +773,15 @@ h2 {
   .chord.diminished strong {
     font-size: 15px;
     line-height: 23px;
+  }
+  .chord.long strong {
+    font-size: 14px;
+    line-height: 23px;
+  }
+  .chord.longer strong {
+    font-size: 11px;
+    line-height: 23px;
+    letter-spacing: -0.8px;
   }
   .quality {
     font-size: 10px;
@@ -1132,8 +1150,14 @@ h2 {
 .fretboard circle.tone-seventh {
   fill: #7fd08c;
 }
+.fretboard circle.tone-ninth {
+  fill: #c593f2;
+}
 .tone-dot.tone-seventh {
   background: #7fd08c;
+}
+.tone-dot.tone-ninth {
+  background: #c593f2;
 }
 .fretboard .window {
   fill: var(--accent);

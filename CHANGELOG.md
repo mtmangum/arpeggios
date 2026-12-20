@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [0.13.0] - 2026-12-20
+
+### Added
+
+- 9ths: a third option beside Triads and 7ths in the chord palette and the progression panel. They are the diatonic ninth chords of the key (Cmaj9 Dm9 Em7♭9 Fmaj9 G9 Am9 Bm7♭5♭9 in C major), built by stacking a third on the sevenths. Where the scale puts the ninth a half step over the root the chord carries a ♭9, so Em7♭9 and Bm7♭5♭9 are spelled as they really are. The harmonic-minor progressions use a V7♭9.
+- The ninth is a fifth chord tone on the neck, with its own colour (purple), legend entry, "9" label, and a row in the Selected chord card that you can click to hear. The card now keeps five rows for every chord so it does not change height between Triads, 7ths and 9ths. `chords=ninths` in a link opens the 9ths.
+- Long chord names such as Bm7♭5♭9 are set smaller in the palette so seven still fit across.
+
+### Changed
+
+- Patterns count chord tones in pitch order, so in a ninth chord (where the ninth sits just over the root) ascending, descending, up and down and groups of three still climb in pitch, and Broken 1-5-3-5 still plays the root, fifth, third and fifth.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added

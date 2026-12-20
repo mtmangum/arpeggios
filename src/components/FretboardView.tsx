@@ -23,12 +23,14 @@ const roleClass: Record<ChordRole, string> = {
   '3': 'tone-third',
   '5': 'tone-fifth',
   '7': 'tone-seventh',
+  '9': 'tone-ninth',
 };
 const roleName: Record<ChordRole, string> = {
   R: 'root',
   '3': 'third',
   '5': 'fifth',
   '7': 'seventh',
+  '9': 'ninth',
 };
 const stringNames = ['E', 'A', 'D', 'G', 'B', 'E'];
 

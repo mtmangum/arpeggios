@@ -11,7 +11,7 @@ import {
 import { MusicalKey, Progression, type Mode } from '../src/theory';
 
 const modes: Mode[] = ['major', 'minor'];
-const extensions = ['triads', 'sevenths'] as const;
+const extensions = ['triads', 'sevenths', 'ninths'] as const;
 
 function everyProgression(visit: (progression: Progression, label: string) => void) {
   for (const mode of modes)
@@ -27,7 +27,7 @@ function everyProgression(visit: (progression: Progression, label: string) => vo
 describe('ArpeggioSequence.build with a bar length', () => {
   const chords = new MusicalKey(0, 'major');
   it('fills exactly the beats asked for, whatever the box holds', () => {
-    for (const chord of [...chords.chords, ...chords.seventhChords])
+    for (const chord of [...chords.chords, ...chords.seventhChords, ...chords.ninthChords])
       for (const start of [1, 5, 12])
         for (const option of subdivisions) {
           const sequence = ArpeggioSequence.build(
@@ -45,7 +45,7 @@ describe('ArpeggioSequence.build with a bar length', () => {
 });
 
 describe('ProgressionPlan', () => {
-  it('plans every progression in all 12 keys, both modes, triads and sevenths', () => {
+  it('plans every progression in all 12 keys, both modes, triads, sevenths and ninths', () => {
     let count = 0;
     everyProgression((progression, label) => {
       const plan = ProgressionPlan.build(progression);
@@ -67,7 +67,7 @@ describe('ProgressionPlan', () => {
         if (i > 0) expect(event.startBeat).toBeGreaterThanOrEqual(events[i - 1].startBeat);
       });
     });
-    expect(count).toBe(2 * 12 * 2 * 5);
+    expect(count).toBe(2 * 12 * extensions.length * 5);
   });
 
   it('finds the cheapest loop: no combination of boxes beats it', () => {
@@ -197,7 +197,7 @@ describe('ProgressionPlan inside an area of the neck', () => {
     expect(areaStarts(22)).toEqual({ min: 20, max: 19 }); // past the last box start: nothing fits
   });
 
-  it('always finds a plan inside any area, with every pattern, in all 12 keys, both modes, triads and sevenths', () => {
+  it('always finds a plan inside any area, with every pattern, in all 12 keys, both modes, triads, sevenths and ninths', () => {
     // Reaching two frets either side always leaves a box where each pattern fits, so the app
     // never has to refuse a click (its "does not fit within" message is only a safeguard).
     let planned = 0;
@@ -227,7 +227,7 @@ describe('ProgressionPlan inside an area of the neck', () => {
         }
       }
     });
-    expect(planned).toBe(2 * 12 * 2 * 5 * arpeggioPatterns.length * 3);
+    expect(planned).toBe(2 * 12 * extensions.length * 5 * arpeggioPatterns.length * 3);
   }, 60_000);
 
   it('plans the same as no area when the area covers every start', () => {

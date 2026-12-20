@@ -3,8 +3,8 @@ import type { Chord, Note } from '../theory';
 /** Open-string MIDI numbers, low E to high E (as in Chord Atlas's `GuitarVoicing.tuning`). */
 export const standardTuning = [40, 45, 50, 55, 59, 64] as const;
 
-export type ChordRole = 'R' | '3' | '5' | '7';
-const roles: readonly ChordRole[] = ['R', '3', '5', '7'];
+export type ChordRole = 'R' | '3' | '5' | '7' | '9';
+const roles: readonly ChordRole[] = ['R', '3', '5', '7', '9'];
 
 /** One tone of a chord: its spelled note and its role in the chord. */
 export class ChordTone {
@@ -49,7 +49,7 @@ export class Fretboard {
     return this.tuning[string] + fret;
   }
 
-  /** The chord's tones in order (root, 3rd, 5th, and 7th if present), with their roles. */
+  /** The chord's tones in order (root, 3rd, 5th, then the 7th and 9th if present), with their roles. */
   static tones(chord: Chord): readonly ChordTone[] {
     return chord.notes.map((note, index) => new ChordTone(note, roles[index]));
   }

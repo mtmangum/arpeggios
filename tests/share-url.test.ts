@@ -38,7 +38,7 @@ describe('share URL', () => {
   it('round-trips every key, mode, chord, box and view', () => {
     for (const mode of ['major', 'minor'] as const) {
       for (let keyIndex = 0; keyIndex < MusicalKey.count; keyIndex++) {
-        for (const extension of ['triads', 'sevenths'] as const) {
+        for (const extension of ['triads', 'sevenths', 'ninths'] as const) {
           for (let degree = 0; degree < 7; degree++) {
             for (const position of ['all', 1, 10, lastBoxStart] as const) {
               const state: ShareState = {
@@ -168,7 +168,7 @@ describe('share URL', () => {
       'key=abc',
       'key=1.5',
       'mode=dorian',
-      'chords=ninths',
+      'chords=elevenths',
       'degree=0',
       'degree=8',
       'box=0',

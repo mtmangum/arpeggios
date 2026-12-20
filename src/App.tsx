@@ -68,10 +68,7 @@ export default function App() {
   });
 
   const key = useMemo(() => new MusicalKey(keyIndex, mode), [keyIndex, mode]);
-  const chords = useMemo(
-    () => (extension === 'triads' ? key.chords : key.seventhChords),
-    [key, extension],
-  );
+  const chords = useMemo(() => key.chordsFor(extension), [key, extension]);
   const pattern = arpeggioPatterns.find((option) => option.id === patternId) ?? arpeggioPatterns[0];
 
   // A single chord: the box on the neck, or the last one chosen while every position is shown.

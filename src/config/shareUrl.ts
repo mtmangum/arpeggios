@@ -1,5 +1,5 @@
 import { arpeggioPatterns, defaultSpan, subdivisions, type Subdivision } from '../domain';
-import { MusicalKey, type Mode } from '../theory';
+import { MusicalKey, type Extension, type Mode } from '../theory';
 import { defaultTheme, themeOptions, type ThemePreference } from './themes';
 import { defaultVoice, delayDivisions, guitarVoices, maxFeedback } from '../services';
 
@@ -13,7 +13,7 @@ export interface ShareState {
   /** Index into the circle of fifths, 0 (C) to 11 (F). */
   keyIndex: number;
   mode: Mode;
-  extension: 'triads' | 'sevenths';
+  extension: Extension;
   /** Chord view: the chord, as a 0-based degree. */
   degree: number;
   /** Chord view: the box the neck shows, or every position. */
@@ -95,7 +95,7 @@ export function parseShareState(
     view: oneOf(q.get('view'), ['chord', 'progression'] as const) ?? d.view,
     keyIndex: inRange(wholeNumber(q.get('key')), 0, MusicalKey.count - 1) ?? d.keyIndex,
     mode: oneOf(q.get('mode'), ['major', 'minor'] as const) ?? d.mode,
-    extension: oneOf(q.get('chords'), ['triads', 'sevenths'] as const) ?? d.extension,
+    extension: oneOf(q.get('chords'), ['triads', 'sevenths', 'ninths'] as const) ?? d.extension,
     degree: (inRange(wholeNumber(q.get('degree')), 1, 7) ?? d.degree + 1) - 1,
     position: box === 'all' ? 'all' : (inRange(wholeNumber(box), 1, lastBoxStart) ?? d.position),
     lastBox: inRange(wholeNumber(q.get('from')), 1, lastBoxStart) ?? d.lastBox,

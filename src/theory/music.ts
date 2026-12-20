@@ -3,8 +3,10 @@
 export type Mode = 'major' | 'minor';
 export type Triad = 'major' | 'minor' | 'diminished';
 export type Seventh = 'major7' | 'minor7' | 'dominant7' | 'halfDiminished' | 'diminished7';
-export type Quality = Triad | Seventh;
-export type Extension = 'triads' | 'sevenths';
+export type Ninth =
+  'major9' | 'minor9' | 'dominant9' | 'minor7flat9' | 'halfDiminishedFlat9' | 'dominant7flat9';
+export type Quality = Triad | Seventh | Ninth;
+export type Extension = 'triads' | 'sevenths' | 'ninths';
 const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const naturals = [0, 2, 4, 5, 7, 9, 11];
 const modulo = (value: number) => ((value % 12) + 12) % 12;
@@ -101,6 +103,66 @@ const chordShapes: Record<
       [6, 9],
     ],
   },
+  major9: {
+    suffix: 'maj9',
+    tones: [
+      [0, 0],
+      [2, 4],
+      [4, 7],
+      [6, 11],
+      [8, 14],
+    ],
+  },
+  minor9: {
+    suffix: 'm9',
+    tones: [
+      [0, 0],
+      [2, 3],
+      [4, 7],
+      [6, 10],
+      [8, 14],
+    ],
+  },
+  dominant9: {
+    suffix: '9',
+    tones: [
+      [0, 0],
+      [2, 4],
+      [4, 7],
+      [6, 10],
+      [8, 14],
+    ],
+  },
+  minor7flat9: {
+    suffix: 'm7♭9',
+    tones: [
+      [0, 0],
+      [2, 3],
+      [4, 7],
+      [6, 10],
+      [8, 13],
+    ],
+  },
+  halfDiminishedFlat9: {
+    suffix: 'm7♭5♭9',
+    tones: [
+      [0, 0],
+      [2, 3],
+      [4, 6],
+      [6, 10],
+      [8, 13],
+    ],
+  },
+  dominant7flat9: {
+    suffix: '7♭9',
+    tones: [
+      [0, 0],
+      [2, 4],
+      [4, 7],
+      [6, 10],
+      [8, 13],
+    ],
+  },
 };
 
 export class Chord {
@@ -117,8 +179,12 @@ export class Chord {
       steps === 0 ? this.root : this.root.interval(steps, semitones),
     );
   }
+  /** True for a seventh chord, and for a ninth chord, which has the seventh too. */
   get isSeventh(): boolean {
-    return chordShapes[this.quality].tones.length === 4;
+    return chordShapes[this.quality].tones.length >= 4;
+  }
+  get isNinth(): boolean {
+    return chordShapes[this.quality].tones.length === 5;
   }
 }
 
@@ -132,6 +198,35 @@ const qualities: Record<Mode, Quality[]> = {
 const seventhQualities: Record<Mode, Seventh[]> = {
   major: ['major7', 'minor7', 'minor7', 'major7', 'dominant7', 'minor7', 'halfDiminished'],
   minor: ['minor7', 'halfDiminished', 'major7', 'minor7', 'minor7', 'major7', 'dominant7'],
+};
+/**
+ * The diatonic ninth chords, a third above the sevenths. Where the scale puts the ninth a half
+ * step over the root (the chords on iii and vii in major, ii and v in natural minor) the chord
+ * carries a ♭9.
+ */
+const ninthQualities: Record<Mode, Ninth[]> = {
+  major: [
+    'major9',
+    'minor9',
+    'minor7flat9',
+    'major9',
+    'dominant9',
+    'minor9',
+    'halfDiminishedFlat9',
+  ],
+  minor: [
+    'minor9',
+    'halfDiminishedFlat9',
+    'major9',
+    'minor9',
+    'minor7flat9',
+    'major9',
+    'dominant9',
+  ],
+};
+const ninthDegrees: Record<Mode, string[]> = {
+  major: ['Imaj9', 'ii9', 'iii7♭9', 'IVmaj9', 'V9', 'vi9', 'viiø7♭9'],
+  minor: ['i9', 'iiø7♭9', 'IIImaj9', 'iv9', 'v7♭9', 'VImaj9', 'VII9'],
 };
 const seventhDegrees: Record<Mode, string[]> = {
   major: ['Imaj7', 'ii7', 'iii7', 'IVmaj7', 'V7', 'vi7', 'viiø7'],
@@ -166,6 +261,15 @@ export class MusicalKey {
   /** The seven diatonic seventh chords, built by stacking thirds within the scale. */
   get seventhChords(): readonly Chord[] {
     return this.diatonic(seventhQualities[this.mode], seventhDegrees[this.mode]);
+  }
+  /** The seven diatonic ninth chords. */
+  get ninthChords(): readonly Chord[] {
+    return this.diatonic(ninthQualities[this.mode], ninthDegrees[this.mode]);
+  }
+  /** The seven diatonic chords of the chosen kind: triads, sevenths or ninths. */
+  chordsFor(extension: Extension): readonly Chord[] {
+    if (extension === 'ninths') return this.ninthChords;
+    return extension === 'sevenths' ? this.seventhChords : this.chords;
   }
   private diatonic(chordQualities: readonly Quality[], chordDegrees: readonly string[]) {
     return (this.mode === 'major' ? majorIntervals : minorIntervals).map(
@@ -217,15 +321,24 @@ export class Progression {
     readonly chords: readonly Chord[],
   ) {}
   static forKey(key: MusicalKey, extension: Extension = 'triads'): Progression[] {
-    const sevenths = extension === 'sevenths';
-    const chords = sevenths ? key.seventhChords : key.chords;
+    const chords = key.chordsFor(extension);
+    // The raised seventh of harmonic minor turns the v into a major chord: a plain V, a V7, or
+    // a V7♭9 (the ninth stays the natural minor's own sixth degree).
+    const dominant: Record<Extension, [Quality, string]> = {
+      triads: ['major', 'V'],
+      sevenths: ['dominant7', 'V7'],
+      ninths: ['dominant7flat9', 'V7♭9'],
+    };
     return progressionDefinitions[key.mode].map((definition, index) => {
       const sequence = definition.degrees.map((degree) => {
         const chord = chords[degree];
         if (!definition.harmonicDominant || degree !== 4) return chord;
-        return new Chord(chord.root, sevenths ? 'dominant7' : 'major', sevenths ? 'V7' : 'V');
+        return new Chord(chord.root, ...dominant[extension]);
       });
-      const label = sevenths ? sequence.map((chord) => chord.degree).join(' – ') : definition.label;
+      const label =
+        extension === 'triads'
+          ? definition.label
+          : sequence.map((chord) => chord.degree).join(' – ');
       return new Progression(`progression-${index}`, label, definition.style, sequence);
     });
   }

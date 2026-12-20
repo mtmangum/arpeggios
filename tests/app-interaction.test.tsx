@@ -54,15 +54,18 @@ describe('App interaction', () => {
 });
 
 describe('layout stability', () => {
-  it('lists the same number of tone rows for a triad and a seventh chord', () => {
+  it('lists the same number of tone rows for a triad, a seventh chord and a ninth chord', () => {
     render(<App />);
     const rows = () => document.querySelectorAll('.tone-list li').length;
     const visible = () => document.querySelectorAll('.tone-list li:not(.placeholder)').length;
-    expect(rows()).toBe(4);
+    expect(rows()).toBe(5);
     expect(visible()).toBe(3);
     fireEvent.click(screen.getByRole('button', { name: '7ths' }));
-    expect(rows()).toBe(4);
+    expect(rows()).toBe(5);
     expect(visible()).toBe(4);
+    fireEvent.click(screen.getByRole('button', { name: '9ths' }));
+    expect(rows()).toBe(5);
+    expect(visible()).toBe(5);
   });
 });
 

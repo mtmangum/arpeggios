@@ -40,7 +40,7 @@ tests/                Theory tests and the boundary test
 ### Pattern API
 
 - `ArpeggioPattern` is data, in two families told apart by `kind`.
-  - `ladder`: a `cell` of chord-tone offsets (0 = root, 1 = third, 2 = fifth, 3 = seventh or the octave root), a `step` (`tone` climbs the whole box; `octave` repeats from each root) and a `direction` (`up`, `down`, `updown`). It does not care which string a note is on. Built in: ascending, descending, up and down, broken 1-5-3-5, groups of three.
+  - `ladder`: a `cell` of chord-tone offsets counted in pitch order within an octave (0 = root, 1 = third, 2 = fifth, 3 = seventh or the octave root; in a ninth chord the ninth sits just over the root, so 0 = root, 1 = ninth, 2 = third, 3 = fifth, 4 = seventh), optionally with `cellRoles` for a cell that means particular tones (1-5-3-5 is root, fifth, third, fifth whatever the chord), a `step` (`tone` climbs the whole box; `octave` repeats from each root) and a `direction` (`up`, `down`, `updown`). It does not care which string a note is on. Built in: ascending, descending, up and down, broken 1-5-3-5, groups of three.
   - `strings`: cares which string each note is on, like a right hand. Its `plan` is either `picking` (the thumb's bass `roles`, how many top `fingers` strings, and a `cycle` of `b0`/`b1` bass picks and `f0`…`f2` finger picks) or `sweep`. Built in:
     - **Travis picking**: thumb alternates the lowest root and lowest fifth, answered by the two top strings: `b0 f0 b1 f1 b0 f0 b1 f1`.
     - **Fingerpicking p-i-m-a**: thumb on the lowest root, then index, middle and ring up the top three strings and back down two: `p i m a m i`.
@@ -81,7 +81,7 @@ tests/                Theory tests and the boundary test
 ### Share links
 
 - The page's state lives in the address bar as a query string, so a link opens the page as it was. There is no router library: the app is one static page (GitHub Pages, `base: './'`), so there is nothing to route, and a query string needs no server support.
-- `src/config/shareUrl.ts`: `ShareState` (every setting), `parseShareState(search)` and `shareQuery(state)`. Parameters, each written only when it differs from the default: `view` (`chord`|`progression`), `key` (0–11, circle-of-fifths order), `mode`, `chords` (`triads`|`sevenths`), `degree` (1–7, chord view), `box` (a start fret, chord view; absent means every position), `from` (the box Play uses while every position is shown), `progression` (1–5), `area` (a start fret) and `step` (the chord shown, 1-based) in progression view, `pattern`, `rhythm`, `bpm` (40–220), `sound`, `delay` (`yes` when on), `delaytime`, `repeats`, `mix`, and `play` (`yes`). The delay's time, repeats and mix are kept while it is off. `theme` (`light`, `dark`, `slate-blue`, `warm-amber`, `soft-violet`, `graphite`) is written when it is not the default. A link without a theme leaves the visitor's own; a link with one applies it to that visit only and does not overwrite the theme saved in the visitor's browser (`useTheme(initial)`; the app owns the theme so the link can carry it).
+- `src/config/shareUrl.ts`: `ShareState` (every setting), `parseShareState(search)` and `shareQuery(state)`. Parameters, each written only when it differs from the default: `view` (`chord`|`progression`), `key` (0–11, circle-of-fifths order), `mode`, `chords` (`triads`|`sevenths`|`ninths`), `degree` (1–7, chord view), `box` (a start fret, chord view; absent means every position), `from` (the box Play uses while every position is shown), `progression` (1–5), `area` (a start fret) and `step` (the chord shown, 1-based) in progression view, `pattern`, `rhythm`, `bpm` (40–220), `sound`, `delay` (`yes` when on), `delaytime`, `repeats`, `mix`, and `play` (`yes`). The delay's time, repeats and mix are kept while it is off. `theme` (`light`, `dark`, `slate-blue`, `warm-amber`, `soft-violet`, `graphite`) is written when it is not the default. A link without a theme leaves the visitor's own; a link with one applies it to that visit only and does not overwrite the theme saved in the visitor's browser (`useTheme(initial)`; the app owns the theme so the link can carry it).
 - Anything missing, misspelled or out of range falls back to its default, parameter by parameter, so an old or hand-edited link never breaks the page. Unknown parameters are ignored.
 - `useShareUrl` rewrites the address with `history.replaceState` (no history entries, so Back still leaves the app) 250 ms after the last change, because Safari refuses more than about 100 address changes in 30 seconds. It keeps the path and hash.
 - **`play=yes`.** The address has it while playing, and a link with it starts playing at the first tap, click, or Enter/Space press (`useStartOnGesture`), because browsers do not allow audio before a gesture. Until then a line says the link starts playing, and the address keeps `play=yes`. A tap on the Play button itself only disarms, since the button does the rest. `play=no` (or anything else) is the default.
@@ -98,9 +98,9 @@ tests/                Theory tests and the boundary test
 ### Theory API
 
 - `Note`: validated spelled pitch (`C`, `F♯`, `B𝄫`). `interval(letterSteps, semitones)` preserves spelling.
-- `Chord(root, quality, degree)`: `name`, `notes`, `isSeventh`. Qualities: `major`, `minor`, `diminished` (triads) and `major7`, `minor7`, `dominant7`, `halfDiminished`, `diminished7`. Tones come from one table, `chordShapes`, as [letter steps, semitones] pairs.
-- `MusicalKey(index, mode)`: 12 keys in `major` or natural `minor`. `chords` gives the diatonic triads; `seventhChords` gives the diatonic sevenths (Imaj7 ii7 iii7 IVmaj7 V7 vi7 viiø7; minor: i7 iiø7 IIImaj7 iv7 v7 VImaj7 VII7).
-- `Progression.forKey(key, extension = 'triads' | 'sevenths')`: five progressions per mode. With `'sevenths'`, labels are rebuilt from chord degrees (ii7 – V7 – Imaj7). The harmonic-minor and Andalusian progressions use a major V (triads) or V7 (sevenths).
+- `Chord(root, quality, degree)`: `name`, `notes`, `isSeventh`. Qualities: `major`, `minor`, `diminished` (triads) and `major7`, `minor7`, `dominant7`, `halfDiminished`, `diminished7` (sevenths) and `major9`, `minor9`, `dominant9`, `minor7flat9`, `halfDiminishedFlat9`, `dominant7flat9` (ninths; `isSeventh` is true for these too, `isNinth` for them alone). Tones come from one table, `chordShapes`, as [letter steps, semitones] pairs.
+- `MusicalKey(index, mode)`: 12 keys in `major` or natural `minor`. `chords` gives the diatonic triads; `seventhChords` gives the diatonic sevenths (Imaj7 ii7 iii7 IVmaj7 V7 vi7 viiø7; minor: i7 iiø7 IIImaj7 iv7 v7 VImaj7 VII7); `ninthChords` the diatonic ninths, one more third up (Imaj9 ii9 iii7♭9 IVmaj9 V9 vi9 viiø7♭9; minor: i9 iiø7♭9 IIImaj9 iv9 v7♭9 VImaj9 VII9). Where the scale puts the ninth a half step over the root (iii and vii in major, ii and v in minor) the chord honestly carries a ♭9. `chordsFor(extension)` picks the set. On the neck the ninth is a fifth role, `9` (purple), and the card, legend and chord-name sizes handle five tones.
+- `Progression.forKey(key, extension = 'triads' | 'sevenths' | 'ninths')`: five progressions per mode. With `'sevenths'` or `'ninths'`, labels are rebuilt from chord degrees (ii7 – V7 – Imaj7; ii9 – V9 – Imaj9). The harmonic-minor and Andalusian progressions use a major V (triads), V7 (sevenths) or V7♭9 (ninths: the ninth stays the natural minor's own ♭6).
 - `Progression` is pure theory (id, label, style, chords). Anything instrument-specific wraps it, as Chord Atlas does with `VoicedProgression`.
 
 ## Concept
@@ -132,7 +132,7 @@ Guitar only. Triads plus dominant, major, and minor sevenths. Four or five patte
 
 This theory module was extracted from Chord Atlas (`~/Projects/chord-progressions`) by decoupling it from guitar voicings. In Chord Atlas it lives at `src/theory/`, with `VoicedProgression` in `src/domain/` pairing a `Progression` with guitar shapes. `docs/project.md` there describes the rest of that architecture and is worth reading before building the audio and voicing-search pieces.
 
-The two copies have **diverged**: seventh chords exist only here. Chord Atlas's `src/theory/music.ts` still has triads only. Options when ready:
+The two copies have **diverged**: seventh and ninth chords exist only here. Chord Atlas's `src/theory/music.ts` still has triads only. Options when ready:
 
 - Copy this `src/theory` into Chord Atlas. Its guitar voicing code (`GuitarVoicing`) handles triads only, so it needs to ignore or handle seventh chords first.
 - Or turn the module into a shared package (npm workspace or published) so there is one copy. The boundary test already guarantees it has no outside dependencies.
@@ -141,4 +141,4 @@ Chord Atlas's decoupling work is **uncommitted** in that repo (moved `domain/mus
 
 ## Verification
 
-`npm run check`. Tests cover all 12 keys in both modes for spelling, qualities, diatonic sevenths, and seventh-chord progressions, plus the theory boundary.
+`npm run check`. Tests cover all 12 keys in both modes for spelling, qualities, diatonic sevenths and ninths, and seventh- and ninth-chord progressions, plus the theory boundary.

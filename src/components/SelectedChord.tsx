@@ -10,6 +10,12 @@ const qualityNames: Record<Chord['quality'], string> = {
   dominant7: 'dominant 7th',
   halfDiminished: 'half-diminished 7th',
   diminished7: 'diminished 7th',
+  major9: 'major 9th',
+  minor9: 'minor 9th',
+  dominant9: 'dominant 9th',
+  minor7flat9: 'minor 7th ♭9',
+  halfDiminishedFlat9: 'half-diminished 7th ♭9',
+  dominant7flat9: 'dominant 7th ♭9',
 };
 
 const roleClass: Record<ChordRole, string> = {
@@ -17,6 +23,7 @@ const roleClass: Record<ChordRole, string> = {
   '3': 'tone-third',
   '5': 'tone-fifth',
   '7': 'tone-seventh',
+  '9': 'tone-ninth',
 };
 
 /** Interval above the root, from the tone's role and its distance in semitones. */
@@ -30,11 +37,14 @@ function intervalName(role: ChordRole, semitones: number): string {
     '7-9': 'diminished 7th',
     '7-10': 'minor 7th',
     '7-11': 'major 7th',
+    // Counted within the octave, so a 9th is a step or two over the root.
+    '9-1': 'minor 9th',
+    '9-2': 'major 9th',
   };
   return names[`${role}-${semitones}`] ?? `${semitones} semitones`;
 }
 
-const maxTones = 4;
+const maxTones = 5;
 
 /** How the box moved, in words: "same box as G", "up 2 frets from C". */
 export function describeHandMove(frets: number, from: string): string {
@@ -126,14 +136,14 @@ export function SelectedChord({
             </button>
           </li>
         ))}
-        {/* A triad has no 7th; an invisible row keeps the card the same height as for a seventh chord. */}
-        {tones.length < maxTones && (
-          <li className="placeholder" aria-hidden="true">
+        {/* Invisible rows keep the card the same height whatever the chord has (a triad has no 7th or 9th). */}
+        {Array.from({ length: maxTones - tones.length }, (_, index) => (
+          <li key={`blank-${index}`} className="placeholder" aria-hidden="true">
             <i className="tone-dot" />
             <strong>–</strong>
             <span>–</span>
           </li>
-        )}
+        ))}
       </ul>
       {progression && <ProgressionDetail plan={progression.plan} index={progression.index} />}
     </aside>

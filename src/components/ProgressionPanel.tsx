@@ -5,6 +5,7 @@ import type { Extension } from './ChordPalette';
 const extensions = [
   { value: 'triads', label: 'Triads' },
   { value: 'sevenths', label: '7ths' },
+  { value: 'ninths', label: '9ths' },
 ] as const;
 
 /** How the 7th lands on the next 3rd, in words. */

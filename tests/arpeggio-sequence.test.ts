@@ -17,7 +17,7 @@ function everyShape(visit: (shape: ArpeggioShape, label: string) => void) {
   for (let index = 0; index < MusicalKey.count; index++) {
     for (const mode of ['major', 'minor'] as const) {
       const key = new MusicalKey(index, mode);
-      for (const chord of [...key.chords, ...key.seventhChords])
+      for (const chord of [...key.chords, ...key.seventhChords, ...key.ninthChords])
         for (const start of positionStarts())
           visit(ArpeggioShape.forChord(chord, start), `${key.name}: ${chord.name} @${start}`);
     }
@@ -51,7 +51,7 @@ describe('ArpeggioSequence', () => {
     });
   });
 
-  it('starts every 1-5-3-5 repeat on a root, with the right tones, in triads and sevenths', () => {
+  it('starts every 1-5-3-5 repeat on a root, with the right tones, in triads, sevenths and ninths', () => {
     const fits = new Map<string, boolean>();
     let shapes = 0;
     let empty = 0;

@@ -9,7 +9,7 @@ import type { ArpeggioShape } from './ArpeggioShape';
 import type { ChordRole, FretNote } from './Fretboard';
 import { pickingRun, sweepRun } from './StringPatterns';
 
-const roleOrder: readonly ChordRole[] = ['R', '3', '5', '7'];
+const roleOrder: readonly ChordRole[] = ['R', '3', '5', '7', '9'];
 
 /**
  * One note of the sequence, placed in time. Beats count from the start of the loop. `part` says
@@ -131,13 +131,27 @@ export class ArpeggioSequence implements TimedSequence {
   private static ladderRun(shape: ArpeggioShape, pattern: LadderPattern): FretNote[] {
     const size = shape.chord.notes.length;
     const rootPitchClass = shape.chord.root.pitchClass;
+    // Where each role falls among the chord's tones in pitch order within an octave above the
+    // root. For triads and sevenths that is the order of the roles; the ninth is a step or two
+    // over the root, so it comes before the third.
+    const slot = new Map(
+      shape.chord.notes
+        .map((note, index) => ({
+          role: roleOrder[index],
+          above: (note.pitchClass - rootPitchClass + 12) % 12,
+        }))
+        .sort((a, b) => a.above - b.above)
+        .map(({ role }, index) => [role, index] as const),
+    );
     // Number each box note by chord tone, counting up through the octaves, so a missing tone
     // leaves a gap instead of shifting every later note.
     const byDegree = new Map<number, FretNote>();
     for (const note of shape.notes) {
       const octave = Math.floor((note.midi - rootPitchClass) / 12);
-      byDegree.set(octave * size + roleOrder.indexOf(note.tone.role), note);
+      byDegree.set(octave * size + slot.get(note.tone.role)!, note);
     }
+    const cellOffsets =
+      pattern.cellRoles?.map((role) => slot.get(role) ?? Infinity) ?? pattern.cell;
     const degrees = [...byDegree.keys()].sort((a, b) => a - b);
     if (degrees.length === 0) return [];
 
@@ -150,7 +164,7 @@ export class ArpeggioSequence implements TimedSequence {
     const stride = pattern.step === 'octave' ? size : 1;
     const up: FretNote[] = [];
     for (let base = first; base <= degrees[degrees.length - 1]; base += stride) {
-      const cell = pattern.cell.map((offset) => byDegree.get(base + offset));
+      const cell = cellOffsets.map((offset) => byDegree.get(base + offset));
       if (cell.every((note): note is FretNote => note !== undefined)) up.push(...cell);
     }
     if (pattern.direction === 'down') return up.reverse();

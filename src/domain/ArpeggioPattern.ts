@@ -6,7 +6,10 @@ import type { ChordRole } from './Fretboard';
  * A **ladder** pattern is a short "cell" of chord-tone steps repeated up the arpeggio box, plus a
  * direction. Offsets count chord tones, not frets or semitones, so the same pattern fits triads
  * and sevenths: in a triad 0 = root, 1 = third, 2 = fifth, 3 = the root an octave up; in a
- * seventh chord 3 = the seventh. Which string a note lands on does not matter to it.
+ * seventh chord 3 = the seventh. Tones are counted in pitch order within an octave, so in a ninth
+ * chord, whose ninth sits just above the root, 1 = the ninth, 2 = the third, and so on. A cell
+ * that means particular tones says so with `cellRoles`. Which string a note lands on does not
+ * matter to it.
  *
  * A **string** pattern cares which string each note is on, the way a right hand does: a thumb on
  * the bass strings and fingers on the top ones, or a pick sweeping across neighbouring strings.
@@ -21,6 +24,12 @@ export interface LadderPattern extends PatternBase {
   readonly kind: 'ladder';
   /** Chord-tone offsets from the cell's first note. */
   readonly cell: readonly number[];
+  /**
+   * The same cell as chord roles, for a pattern that means those tones whatever the chord (1-5-3-5
+   * is the root, fifth, third and fifth even when a ninth sits between the root and the third).
+   * It wins over `cell`; every role in it must be in the chord.
+   */
+  readonly cellRoles?: readonly ChordRole[];
   /**
    * Where the next repeat of the cell starts. `tone` moves up one chord tone, so the cell
    * climbs the whole box. `octave` moves up one full chord (an octave) and starts on a root,
@@ -84,6 +93,7 @@ export const arpeggioPatterns: readonly ArpeggioPattern[] = [
     id: 'broken-1-5-3-5',
     label: 'Broken 1-5-3-5',
     cell: [0, 2, 1, 2],
+    cellRoles: ['R', '5', '3', '5'],
     step: 'octave',
     direction: 'up',
   },
