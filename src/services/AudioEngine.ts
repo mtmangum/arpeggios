@@ -8,6 +8,7 @@ import { maxDelaySeconds, type DelaySettings } from './delay';
 import {
   defaultVoice,
   distortionCurve,
+  isGuitarVoice,
   isOrganVoice,
   isSynthVoice,
   isPianoVoice,
@@ -58,7 +59,10 @@ export const idleContextMs = 5000;
 
 /** Owns browser audio resources; created lazily after a user gesture. */
 export class AudioEngine implements NoteAudio {
-  constructor(private readonly bank: SampleSource = sampleBank) {}
+  constructor(private readonly bank: SampleSource = sampleBank) {
+    // The first sound's recordings start loading with the page, so the first Play has them.
+    this.setVoice(defaultVoice);
+  }
 
   private context?: AudioContext;
   private output?: AudioNode;
@@ -260,7 +264,7 @@ export class AudioEngine implements NoteAudio {
     } else source.buffer = this.buffer(context, sound, midi);
     const gain = context.createGain();
     gain.gain.value = voiceGain;
-    source.connect(gain).connect(this.destination(context, sound));
+    source.connect(gain).connect(this.destination(context, sound, !!recorded));
     const voice = { source, gain, time };
     this.voices.add(voice);
     source.onended = () => {
@@ -338,7 +342,12 @@ export class AudioEngine implements NoteAudio {
    * Where a voice's notes plug in: straight into the compressor for a clean sound, or into its
    * amp (distortion curve, speaker low-pass, output level) and on to the compressor.
    */
-  private destination(context: AudioContext, voice: Voice): AudioNode {
+  private destination(context: AudioContext, sound: Voice, recorded: boolean): AudioNode {
+    // A recorded guitar already went through its own amp: it gets only its level.
+    const voice =
+      recorded && isGuitarVoice(sound)
+        ? { id: `${sound.id}:recorded`, drive: 0, cutoff: 20000, level: sound.recordedLevel }
+        : sound;
     const output = this.output ?? context.destination;
     const driven = voice.drive > 0;
     if (!driven && voice.cutoff >= 20000 && voice.level === 1) return output;

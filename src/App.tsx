@@ -403,7 +403,8 @@ export default function App() {
       <footer className="site-footer">
         <span>Arpeggio Atlas · Guitar arpeggio reference</span>
         <span className="site-credits">
-          Piano: Salamander Grand Piano, Alexander Holm · Organ: FluidR3 GM, Frank Wen · both{' '}
+          Piano: Salamander Grand Piano, Alexander Holm · Organ and guitars: FluidR3 GM, Frank Wen ·
+          all{' '}
           <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">
             CC BY 3.0<span className="sr-only"> (opens in a new tab)</span>
           </a>

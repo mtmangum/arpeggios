@@ -18,3 +18,11 @@ Gleitzman's midi-js-soundfonts (https://github.com/gleitz/midi-js-soundfonts), w
 it under CC BY 3.0. 21 notes, used as published. Their file names sit an octave above the
 pitch they sound (the file named C5 sounds C4 with its 16-foot an octave under), so the app
 plays each file for the note an octave below its name; the files kept are C3 to C8.
+
+## Guitars: `public/samples/guitar-*`
+
+The Electric Guitar (clean), Electric Guitar (muted), Overdriven Guitar and Distortion Guitar
+from the same FluidR3_GM SoundFont by Frank Wen, rendered to MP3 by midi-js-soundfonts
+(CC BY 3.0), for the Clean, Muted, Overdrive and Distortion sounds. 17 notes each, D♯2 to D♯6
+every minor third, used as published and named at the pitch they sound; the app pitch-shifts
+by up to a semitone and a half to reach the notes in between.

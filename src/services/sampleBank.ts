@@ -8,10 +8,33 @@
  * played in any audio context, so the fresh context built on every Play reuses them.
  */
 
-export type SampleSetId = 'piano' | 'organ';
+export type SampleSetId =
+  'piano' | 'organ' | 'guitar-clean' | 'guitar-muted' | 'guitar-overdrive' | 'guitar-distortion';
+
+export const sampleSets: readonly SampleSetId[] = [
+  'piano',
+  'organ',
+  'guitar-clean',
+  'guitar-muted',
+  'guitar-overdrive',
+  'guitar-distortion',
+];
 
 /** The notes recorded in every set: C, D♯, F♯ and A from C2 to C7, the whole keyboard. */
 export const sampledNotes: readonly number[] = Array.from({ length: 21 }, (_, i) => 36 + 3 * i);
+
+/**
+ * The notes recorded in each guitar set: D♯2 to D♯6, every minor third, which reaches every note
+ * on the neck (open low E, E2, to the 22nd fret of the high E, D6) within a semitone and a half.
+ */
+export const guitarSampledNotes: readonly number[] = Array.from(
+  { length: 17 },
+  (_, i) => 39 + 3 * i,
+);
+
+/** The notes a set holds. */
+export const notesOf = (set: SampleSetId): readonly number[] =>
+  set.startsWith('guitar-') ? guitarSampledNotes : sampledNotes;
 
 const fileNames = ['C', 'Ds', 'Fs', 'A'];
 
@@ -20,7 +43,14 @@ const fileNames = ['C', 'Ds', 'Fs', 'A'];
  * drawbar organ) are named an octave high: the file called C5 has its main pitch at C4 (with
  * the 16-foot an octave under and the 4-foot an octave over), so it is the one played for C4.
  */
-const fileOffset: Record<SampleSetId, number> = { piano: 0, organ: 12 };
+const fileOffset: Record<SampleSetId, number> = {
+  piano: 0,
+  organ: 12,
+  'guitar-clean': 0,
+  'guitar-muted': 0,
+  'guitar-overdrive': 0,
+  'guitar-distortion': 0,
+};
 
 /** The file a recorded note is stored in, for example `samples/piano/Ds4.mp3`. */
 export function sampleUrl(set: SampleSetId, midi: number, base = import.meta.env.BASE_URL): string {
@@ -98,7 +128,7 @@ export class SampleBank implements SampleSource {
     const decode = this.decoder();
     if (!decode) throw new Error('this browser cannot decode audio');
     const buffers = await Promise.all(
-      sampledNotes.map(
+      notesOf(set).map(
         async (midi) => [midi, await decode(await this.fetchBytes(sampleUrl(set, midi)))] as const,
       ),
     );

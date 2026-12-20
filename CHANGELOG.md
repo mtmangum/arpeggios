@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [0.17.0] - 2026-12-20
+
+### Changed
+
+- The guitar sounds are recorded guitars instead of a synthesised pluck: Clean, Muted, Overdrive and Distortion each play FluidR3's matching electric guitar (CC BY 3.0, credited in the footer and `licenses/samples.md`). Each set is 17 notes (about 0.3–0.5 MB), fetched the first time the sound is chosen; the clean guitar starts loading with the page. The old synth stands in until they have loaded.
+
 ## [0.16.0] - 2026-12-20
 
 ### Added

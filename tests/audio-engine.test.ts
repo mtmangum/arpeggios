@@ -5,7 +5,8 @@ import {
   idleContextMs,
   damperSeconds,
   organReleaseSeconds,
-  sampledNotes,
+  notesOf,
+  sampleSets,
   sampleWaitMs,
   soundById,
   type SampleSetId,
@@ -121,9 +122,9 @@ const emptyBank: SampleSource = {
 /** A bank holding a recording for every sampled note of every set, each a recognisable object. */
 function loadedBank() {
   const recordings = (set: SampleSetId) =>
-    new Map(sampledNotes.map((midi) => [midi, { set, midi } as unknown as AudioBuffer]));
-  const sets = { piano: recordings('piano'), organ: recordings('organ') };
-  return { get: (set: SampleSetId) => sets[set], load: vi.fn(() => Promise.resolve()) };
+    new Map(notesOf(set).map((midi) => [midi, { set, midi } as unknown as AudioBuffer]));
+  const sets = new Map(sampleSets.map((set) => [set, recordings(set)]));
+  return { get: (set: SampleSetId) => sets.get(set), load: vi.fn(() => Promise.resolve()) };
 }
 
 /** Prepares an engine, then forgets the silent unlock note so tests see only the notes they play. */
@@ -486,10 +487,43 @@ describe('AudioEngine with recorded sounds', () => {
   it('starts loading a sound’s recordings as soon as it is chosen, and only for sampled sounds', async () => {
     const bank = loadedBank();
     const engine = new AudioEngine(bank);
+    // The first sound, the clean guitar, loads with the page.
+    expect(bank.load).toHaveBeenCalledWith('guitar-clean');
     engine.setVoice(soundById('distortion'));
-    expect(bank.load).not.toHaveBeenCalled();
+    expect(bank.load).toHaveBeenLastCalledWith('guitar-distortion');
     engine.setVoice(soundById('organ'));
-    expect(bank.load).toHaveBeenCalledWith('organ');
+    expect(bank.load).toHaveBeenLastCalledWith('organ');
+    bank.load.mockClear();
+    engine.setVoice(soundById('synth'));
+    expect(bank.load).not.toHaveBeenCalled();
+  });
+
+  it('plays each guitar sound from its own recordings, nearest note sped up or slowed', async () => {
+    const engine = await ready(loadedBank());
+    for (const [id, set] of [
+      ['clean', 'guitar-clean'],
+      ['muted', 'guitar-muted'],
+      ['overdrive', 'guitar-overdrive'],
+      ['distortion', 'guitar-distortion'],
+    ] as const) {
+      engine.setVoice(soundById(id));
+      engine.pluck(40, 6); // open low E, from the D♯2 recording
+      const source = fake.sources.at(-1);
+      expect(recordingOf(source)).toEqual({ set, midi: 39 });
+      expect(source.playbackRate.value).toBeCloseTo(2 ** (1 / 12), 12);
+    }
+  });
+
+  it('skips the app’s amp for a recorded guitar, which was recorded through its own', async () => {
+    const engine = await ready(loadedBank());
+    engine.setVoice(soundById('distortion'));
+    engine.pluck(60, 6);
+    const context = fake.contexts[fake.contexts.length - 1];
+    expect(context.createWaveShaper).toBeUndefined();
+    const filter = context.createBiquadFilter.mock.results.at(-1)?.value;
+    const level = filter?.connect.mock.calls[0]?.[0];
+    const sound = soundById('distortion') as { recordedLevel: number };
+    expect(level?.gain.value).toBe(sound.recordedLevel);
   });
 
   it('waits on Play for the recordings, but not for ever', async () => {

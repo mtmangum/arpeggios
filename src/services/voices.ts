@@ -20,10 +20,27 @@ export interface GuitarVoice {
   readonly cutoff: number;
   /** Gain after the amp, since a hard-driven signal is much louder than a clean one. */
   readonly level: number;
+  /**
+   * Recorded notes of this sound (FluidR3's electric guitars), already played through their own
+   * amp, so they skip the app's: the drive, cutoff and level above are for the synthesised pluck
+   * that stands in until they load.
+   */
+  readonly samples: SampleSetId;
+  /** Gain for the recordings, which are much quieter than the synth. */
+  readonly recordedLevel: number;
 }
 
 export const guitarVoices: readonly GuitarVoice[] = [
-  { id: 'clean', label: 'Clean', pluck: {}, drive: 0, cutoff: 20000, level: 1 },
+  {
+    id: 'clean',
+    label: 'Clean',
+    pluck: {},
+    drive: 0,
+    cutoff: 20000,
+    level: 1,
+    samples: 'guitar-clean',
+    recordedLevel: 4,
+  },
   {
     // Palm muting: the string is damped almost at once and the pick sounds duller.
     id: 'muted',
@@ -32,6 +49,8 @@ export const guitarVoices: readonly GuitarVoice[] = [
     drive: 0,
     cutoff: 20000,
     level: 1,
+    samples: 'guitar-muted',
+    recordedLevel: 4.5,
   },
   {
     id: 'overdrive',
@@ -40,6 +59,8 @@ export const guitarVoices: readonly GuitarVoice[] = [
     drive: 4,
     cutoff: 5000,
     level: 0.7,
+    samples: 'guitar-overdrive',
+    recordedLevel: 2,
   },
   {
     id: 'distortion',
@@ -48,6 +69,8 @@ export const guitarVoices: readonly GuitarVoice[] = [
     drive: 18,
     cutoff: 3800,
     level: 0.45,
+    samples: 'guitar-distortion',
+    recordedLevel: 1.8,
   },
 ];
 
@@ -158,6 +181,7 @@ export const samplesOf = (voice: Voice): SampleSetId | undefined =>
 /** Any sound, guitar or keyboard. */
 export type Voice = GuitarVoice | PianoVoice | OrganVoice | SynthVoice;
 
+export const isGuitarVoice = (voice: Voice): voice is GuitarVoice => 'pluck' in voice;
 export const isPianoVoice = (voice: Voice): voice is PianoVoice => 'piano' in voice;
 export const isOrganVoice = (voice: Voice): voice is OrganVoice => 'organ' in voice;
 export const isSynthVoice = (voice: Voice): voice is SynthVoice => 'synth' in voice;
