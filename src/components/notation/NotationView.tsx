@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFollowActive } from '../../hooks/useFollowActive';
-import type { SequenceEvent } from '../../domain';
+import { writtenOctaveShift, type SequenceEvent, type SoundingNote } from '../../domain';
 import { glyphs, type Glyph } from './glyphs';
 import {
   barlineThickness,
@@ -49,18 +49,21 @@ export function NotationView({
   fifths,
   labels,
   active,
+  shift = writtenOctaveShift,
 }: {
-  events: readonly SequenceEvent[];
+  events: readonly SequenceEvent<SoundingNote>[];
   /** Key signature: sharps (positive) or flats (negative). */
   fifths: number;
   /** Text over the first note of each part, such as the chords of a progression. */
   labels?: readonly string[];
   /** Index of the note sounding now. */
   active?: number | null;
+  /** Semitones it is written above where it sounds: an octave for guitar, none for piano. */
+  shift?: number;
 }) {
   const layout = useMemo(
-    () => layoutNotation({ events, fifths, labels }),
-    [events, fifths, labels],
+    () => layoutNotation({ events, fifths, labels, shift }),
+    [events, fifths, labels, shift],
   );
   const staffSteps = [0, 2, 4, 6, 8];
 

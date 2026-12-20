@@ -1,3 +1,6 @@
+import type { Instrument } from '../domain';
+import { fullDrawbars, type OrganOptions } from './organSynth';
+import type { PianoOptions } from './pianoSynth';
 import type { PluckOptions } from './pluckSynth';
 
 /**
@@ -50,6 +53,83 @@ export const defaultVoice: GuitarVoice = guitarVoices[0];
 
 export const voiceById = (id: string): GuitarVoice =>
   guitarVoices.find((voice) => voice.id === id) ?? defaultVoice;
+
+/**
+ * A piano sound: how the note is rendered (`renderPiano`). It goes straight to the output, so
+ * the amp fields are those of a clean guitar.
+ */
+export interface PianoVoice {
+  readonly id: string;
+  readonly label: string;
+  readonly piano: PianoOptions;
+  readonly drive: number;
+  readonly cutoff: number;
+  readonly level: number;
+}
+
+export const pianoVoices: readonly PianoVoice[] = [
+  { id: 'grand', label: 'Grand', piano: {}, drive: 0, cutoff: 20000, level: 1 },
+  {
+    // A soft felt hammer: fewer, weaker overtones and a shorter ring, for a hushed, round sound.
+    id: 'felt',
+    label: 'Felt',
+    piano: { hardness: 0.2, ringSeconds: 3, seconds: 2.6 },
+    drive: 0,
+    cutoff: 20000,
+    level: 1,
+  },
+];
+
+export const defaultPianoVoice: PianoVoice = pianoVoices[0];
+
+/**
+ * An organ sound (`renderOrgan`). Unlike a piano it holds for as long as the key does, so the
+ * engine stops each note at its length.
+ */
+export interface OrganVoice {
+  readonly id: string;
+  readonly label: string;
+  readonly organ: OrganOptions;
+  readonly drive: number;
+  readonly cutoff: number;
+  readonly level: number;
+}
+
+export const organVoices: readonly OrganVoice[] = [
+  {
+    id: 'organ',
+    label: 'Organ',
+    organ: { drawbars: fullDrawbars },
+    drive: 0,
+    cutoff: 20000,
+    level: 1,
+  },
+];
+
+/** The keyboard's sounds, pianos first. */
+export const keyboardVoices: readonly (PianoVoice | OrganVoice)[] = [
+  ...pianoVoices,
+  ...organVoices,
+];
+
+/** Any sound, guitar or keyboard. */
+export type Voice = GuitarVoice | PianoVoice | OrganVoice;
+
+export const isPianoVoice = (voice: Voice): voice is PianoVoice => 'piano' in voice;
+export const isOrganVoice = (voice: Voice): voice is OrganVoice => 'organ' in voice;
+
+export const instrumentOf = (voice: Voice): Instrument =>
+  isPianoVoice(voice) || isOrganVoice(voice) ? 'keyboard' : 'guitar';
+
+/** The sounds an instrument offers, and the one it starts with. */
+export const voicesFor = (instrument: Instrument): readonly Voice[] =>
+  instrument === 'keyboard' ? keyboardVoices : guitarVoices;
+export const defaultVoiceFor = (instrument: Instrument): Voice =>
+  instrument === 'keyboard' ? defaultPianoVoice : defaultVoice;
+
+/** A guitar or keyboard sound by id; an unknown id is the clean guitar. */
+export const soundById = (id: string): Voice =>
+  [...guitarVoices, ...keyboardVoices].find((voice) => voice.id === id) ?? defaultVoice;
 
 /**
  * The transfer curve of an amp: tanh bends loud peaks smoothly into a ceiling, so more drive

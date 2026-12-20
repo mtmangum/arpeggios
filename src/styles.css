@@ -1658,3 +1658,42 @@ h2 {
   stroke-width: 2.5;
   stroke-dasharray: 3 3;
 }
+
+/* The piano keyboard: the neck's dot colours on ivory and ebony keys. */
+.keyboard .key {
+  stroke: rgb(0 0 0 / 0.45);
+  stroke-width: 1;
+  cursor: pointer;
+}
+.keyboard .key.white {
+  fill: #f3f0e8;
+}
+.keyboard .key.white:hover {
+  fill: #e4dfd2;
+}
+.keyboard .key.black {
+  fill: #23262b;
+}
+.keyboard .key.black:hover {
+  fill: #3a3e45;
+}
+.keyboard .key.is-sounding {
+  fill: var(--accent);
+}
+.keyboard .window {
+  fill-opacity: 0.18;
+}
+.keyboard .label {
+  font: 11px system-ui;
+  fill: var(--muted);
+}
+.note-strip {
+  white-space: pre;
+}
+/* The instrument switch sits with the gear at the right of the neck card's heading. */
+.instrument-switch {
+  margin-left: auto;
+}
+.instrument-switch + .effects-menu {
+  margin-left: 8px;
+}

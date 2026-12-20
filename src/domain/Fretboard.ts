@@ -14,8 +14,14 @@ export class ChordTone {
   ) {}
 }
 
+/** What every instrument's note has in common: a pitch and the chord tone it is. */
+export interface SoundingNote {
+  readonly midi: number;
+  readonly tone: ChordTone;
+}
+
 /** A chord tone sounding at one place on the neck. String 0 is the lowest-pitched string. */
-export class FretNote {
+export class FretNote implements SoundingNote {
   constructor(
     readonly string: number,
     readonly fret: number,

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## [0.14.0] - 2026-12-20
+
+### Added
+
+- Keyboard: a Guitar | Keyboard switch in the neck card's heading swaps the neck for a piano keyboard (C3 to B6) with the chord tones in their colours over a two-octave range around middle C. Keys light up as they sound, and clicking a key plays it.
+- The patterns that suit a keyboard (ascending, descending, up and down, groups of three, Broken 1-5-3-5) play on it, in single chord and progression views. The Tab card becomes Notes, a strip of note names with octaves that scrolls with the music, and the staff is written where it sounds. In a progression the Selected chord card shows each chord's range.
+- Keyboard sounds: Grand and Felt pianos and an Organ, in the settings popover. Each instrument remembers its own sound. The organ holds each note for its length and lets go with a short release.
+- `instrument=keyboard` in a link opens the keyboard.
+
+### Changed
+
+- Notes now carry their length to the audio engine, so a held sound knows when to stop; plucked and struck sounds ring on as before.
+
 ## [0.13.0] - 2026-12-20
 
 ### Added

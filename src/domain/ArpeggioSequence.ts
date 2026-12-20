@@ -2,23 +2,21 @@ import {
   arpeggioPatterns,
   subdivisions,
   type ArpeggioPattern,
-  type LadderPattern,
   type Subdivision,
 } from './ArpeggioPattern';
 import type { ArpeggioShape } from './ArpeggioShape';
-import type { ChordRole, FretNote } from './Fretboard';
+import type { FretNote, SoundingNote } from './Fretboard';
+import { ladderRun } from './LadderRun';
 import { pickingRun, sweepRun } from './StringPatterns';
-
-const roleOrder: readonly ChordRole[] = ['R', '3', '5', '7', '9'];
 
 /**
  * One note of the sequence, placed in time. Beats count from the start of the loop. `part` says
  * which chord of a progression the note belongs to (always 0 for a single chord).
  */
-export class SequenceEvent {
+export class SequenceEvent<N extends SoundingNote = FretNote> {
   constructor(
     readonly index: number,
-    readonly note: FretNote,
+    readonly note: N,
     readonly startBeat: number,
     readonly durationBeats: number,
     readonly part = 0,
@@ -33,7 +31,7 @@ export class SequenceEvent {
 
 /** Anything the player can loop: timed notes, a length, and a tab to show. */
 export interface TimedSequence {
-  readonly events: readonly SequenceEvent[];
+  readonly events: readonly SequenceEvent<SoundingNote>[];
   readonly totalBeats: number;
   durationSeconds(bpm: number): number;
   toTab(labels?: readonly string[]): string;
@@ -84,6 +82,51 @@ export function tabCell(
   return { column: tabLinePrefix + tabCellWidth * index + 2 * bars, width: tabCellWidth };
 }
 
+/**
+ * Puts a run of notes in time, one per subdivision step. With `beats`, the run repeats (or is cut
+ * short) to fill exactly that many beats.
+ */
+export function timedEvents<N extends SoundingNote>(
+  run: readonly N[],
+  subdivision: Subdivision,
+  beats?: number,
+): SequenceEvent<N>[] {
+  const option = subdivisions.find((candidate) => candidate.value === subdivision);
+  if (!option) throw new Error(`Invalid subdivision: ${subdivision}`);
+  const count = beats === undefined || run.length === 0 ? run.length : beats * option.perBeat;
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      new SequenceEvent(index, run[index % run.length], index / option.perBeat, 1 / option.perBeat),
+  );
+}
+
+/**
+ * Several sequences one after another, each in a bar of `beatsPerChord` beats: their events
+ * renumbered and moved to their bar, and the index each bar starts at.
+ */
+export function joinParts<N extends SoundingNote>(
+  parts: readonly { readonly events: readonly SequenceEvent<N>[] }[],
+  beatsPerChord: number,
+): { events: SequenceEvent<N>[]; barStarts: Set<number> } {
+  const events: SequenceEvent<N>[] = [];
+  const barStarts = new Set<number>();
+  parts.forEach((sequence, part) => {
+    barStarts.add(events.length);
+    for (const event of sequence.events)
+      events.push(
+        new SequenceEvent(
+          events.length,
+          event.note,
+          part * beatsPerChord + event.startBeat,
+          event.durationBeats,
+          part,
+        ),
+      );
+  });
+  return { events, barStarts };
+}
+
 /** A pattern played over one arpeggio box: a timed list of notes that loops. */
 export class ArpeggioSequence implements TimedSequence {
   private constructor(
@@ -103,73 +146,16 @@ export class ArpeggioSequence implements TimedSequence {
     subdivision: Subdivision = 'eighth',
     beats?: number,
   ): ArpeggioSequence {
-    const option = subdivisions.find((candidate) => candidate.value === subdivision);
-    if (!option) throw new Error(`Invalid subdivision: ${subdivision}`);
-    const run = ArpeggioSequence.run(shape, pattern);
-    const count = beats === undefined || run.length === 0 ? run.length : beats * option.perBeat;
-    const events = Array.from(
-      { length: count },
-      (_, index) =>
-        new SequenceEvent(
-          index,
-          run[index % run.length],
-          index / option.perBeat,
-          1 / option.perBeat,
-        ),
-    );
+    const events = timedEvents(ArpeggioSequence.run(shape, pattern), subdivision, beats);
     return new ArpeggioSequence(shape, pattern, subdivision, events);
   }
 
   /** The notes in play order, before any timing. Empty when the pattern does not fit the box. */
   private static run(shape: ArpeggioShape, pattern: ArpeggioPattern): FretNote[] {
-    if (pattern.kind === 'ladder') return ArpeggioSequence.ladderRun(shape, pattern);
+    if (pattern.kind === 'ladder') return ladderRun(shape.chord, shape.notes, pattern);
     return pattern.plan.type === 'picking'
       ? pickingRun(shape, pattern.plan)
       : sweepRun(shape, pattern.plan);
-  }
-
-  private static ladderRun(shape: ArpeggioShape, pattern: LadderPattern): FretNote[] {
-    const size = shape.chord.notes.length;
-    const rootPitchClass = shape.chord.root.pitchClass;
-    // Where each role falls among the chord's tones in pitch order within an octave above the
-    // root. For triads and sevenths that is the order of the roles; the ninth is a step or two
-    // over the root, so it comes before the third.
-    const slot = new Map(
-      shape.chord.notes
-        .map((note, index) => ({
-          role: roleOrder[index],
-          above: (note.pitchClass - rootPitchClass + 12) % 12,
-        }))
-        .sort((a, b) => a.above - b.above)
-        .map(({ role }, index) => [role, index] as const),
-    );
-    // Number each box note by chord tone, counting up through the octaves, so a missing tone
-    // leaves a gap instead of shifting every later note.
-    const byDegree = new Map<number, FretNote>();
-    for (const note of shape.notes) {
-      const octave = Math.floor((note.midi - rootPitchClass) / 12);
-      byDegree.set(octave * size + slot.get(note.tone.role)!, note);
-    }
-    const cellOffsets =
-      pattern.cellRoles?.map((role) => slot.get(role) ?? Infinity) ?? pattern.cell;
-    const degrees = [...byDegree.keys()].sort((a, b) => a - b);
-    if (degrees.length === 0) return [];
-
-    let first = degrees[0];
-    if (pattern.step === 'octave') {
-      const root = degrees.find((degree) => degree % size === 0);
-      if (root === undefined) return [];
-      first = root;
-    }
-    const stride = pattern.step === 'octave' ? size : 1;
-    const up: FretNote[] = [];
-    for (let base = first; base <= degrees[degrees.length - 1]; base += stride) {
-      const cell = cellOffsets.map((offset) => byDegree.get(base + offset));
-      if (cell.every((note): note is FretNote => note !== undefined)) up.push(...cell);
-    }
-    if (pattern.direction === 'down') return up.reverse();
-    if (pattern.direction === 'updown') return [...up, ...up.slice(1, -1).reverse()];
-    return up;
   }
 
   get partLabels(): readonly string[] {

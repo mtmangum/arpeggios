@@ -1,4 +1,4 @@
-import type { GuideTone, ProgressionPlan } from '../domain';
+import { ProgressionPlan, type GuideTone, type KeyboardPlan } from '../domain';
 import type { MusicalKey, Progression } from '../theory';
 import type { Extension } from './ChordPalette';
 
@@ -52,8 +52,11 @@ export function ProgressionPanel({
   extension: Extension;
   progressions: readonly Progression[];
   progressionIndex: number;
-  /** Undefined when the chosen pattern fits no box of some chord. */
-  plan?: ProgressionPlan;
+  /**
+   * The neck's plan (boxes and guide tones) or the keyboard's (ranges). Undefined when the chosen
+   * pattern fits no box of some chord.
+   */
+  plan?: ProgressionPlan | KeyboardPlan;
   /** The chord whose box the fretboard is showing: the sounding one while playing. */
   shown: number;
   playing: boolean;
@@ -102,11 +105,15 @@ export function ProgressionPanel({
               >
                 <span className="degree">{step.chord.degree}</span>
                 <strong>{step.chord.name}</strong>
-                <span className="quality">frets {step.shape.window.label}</span>
+                <span className="quality">
+                  {plan instanceof ProgressionPlan
+                    ? `frets ${plan.steps[index].shape.window.label}`
+                    : plan.steps[index].shape.label}
+                </span>
               </button>
             ))}
           </div>
-          <GuideTones plan={plan} />
+          {plan instanceof ProgressionPlan && <GuideTones plan={plan} />}
         </>
       ) : (
         <p className="hint">

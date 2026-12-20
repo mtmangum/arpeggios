@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { ChordPalette, type Extension } from './components/ChordPalette';
 import { FretboardLegend, FretboardView } from './components/FretboardView';
+import { KeyboardView } from './components/KeyboardView';
 import { CopyLinkButton } from './components/CopyLinkButton';
 import { EffectsMenu } from './components/EffectsMenu';
 import { PatternControls, PatternReadout } from './components/PatternPanel';
 import { KeyControls, type View } from './components/KeyControls';
 import { ProgressionPanel } from './components/ProgressionPanel';
-import { SelectedChord } from './components/SelectedChord';
+import { SelectedChord, guitarDetail, keyboardDetail } from './components/SelectedChord';
 import { parseShareState, type ShareState } from './config/shareUrl';
 import { usePatternPlayback } from './hooks/usePatternPlayback';
 import { readStoredTheme, useTheme } from './hooks/useTheme';
@@ -17,14 +18,23 @@ import { useStartOnGesture } from './hooks/useStartOnGesture';
 import {
   ArpeggioSequence,
   ArpeggioShape,
+  FretNote,
+  KeyboardPlan,
+  KeyboardSequence,
+  KeyboardShape,
   ProgressionPlan,
   areaStarts,
-  arpeggioPatterns,
   keySignature,
   defaultSpan,
+  patternsFor,
+  type Instrument,
+  type KeyboardStep,
+  type PlanStep,
+  type SoundingNote,
   type Subdivision,
   type TimedSequence,
 } from './domain';
+import { defaultVoiceFor } from './services';
 import { MusicalKey, Progression, type Mode } from './theory';
 
 function describeBox(shape: ArpeggioShape): string {
@@ -32,8 +42,9 @@ function describeBox(shape: ArpeggioShape): string {
   return `Frets ${window.start}–${window.end}${window.includesOpen ? ' plus open strings' : ''}`;
 }
 
-/** The MIDI notes to strum for a chord in its box, low to high. */
-const strum = (shape: ArpeggioShape) => shape.voicing.map((note) => note.midi);
+/** The MIDI notes to strum for a chord where it is played (a box, or a range of keys), low to high. */
+const strum = (shape: { readonly voicing: readonly SoundingNote[] }) =>
+  shape.voicing.map((note) => note.midi);
 
 /** The key's tonic in the octave from C3 to B3, a comfortable pitch for a single note. */
 const tonicMidi = (key: MusicalKey) => 48 + key.root.pitchClass;
@@ -62,6 +73,11 @@ export default function App() {
   const [patternId, setPatternId] = useState(initial.patternId);
   const [subdivision, setSubdivision] = useState<Subdivision>(initial.subdivision);
   const [tempo, setTempo] = useState(initial.tempo);
+  const [instrument, setInstrument] = useState<Instrument>(initial.instrument);
+  /** The sound last used on each instrument, so switching back finds it again. */
+  const voiceMemory = useRef<Partial<Record<Instrument, string>>>({
+    [initial.instrument]: initial.voiceId,
+  });
   const playback = usePatternPlayback(tempo, {
     voiceId: initial.voiceId,
     delay: initial.delay,
@@ -69,7 +85,9 @@ export default function App() {
 
   const key = useMemo(() => new MusicalKey(keyIndex, mode), [keyIndex, mode]);
   const chords = useMemo(() => key.chordsFor(extension), [key, extension]);
-  const pattern = arpeggioPatterns.find((option) => option.id === patternId) ?? arpeggioPatterns[0];
+  const patterns = patternsFor(instrument);
+  const pattern = patterns.find((option) => option.id === patternId) ?? patterns[0];
+  const piano = instrument === 'keyboard';
 
   // A single chord: the box on the neck, or the last one chosen while every position is shown.
   const singleChord = chords[degree];
@@ -83,11 +101,18 @@ export default function App() {
     [playShape, pattern, subdivision],
   );
 
+  // On the keyboard: two octaves up from the chord's root near middle C.
+  const keyShape = useMemo(() => KeyboardShape.forChord(singleChord), [singleChord]);
+  const keySequence = useMemo(
+    () => KeyboardSequence.build(keyShape, pattern, subdivision),
+    [keyShape, pattern, subdivision],
+  );
+
   // A progression: the cheapest path of boxes through the chords, built only when it is in view.
   const progressions = useMemo(() => Progression.forKey(key, extension), [key, extension]);
   const starts = useMemo(() => (area === null ? undefined : areaStarts(area)), [area]);
   const plan = useMemo(() => {
-    if (view !== 'progression') return undefined;
+    if (view !== 'progression' || instrument !== 'guitar') return undefined;
     try {
       return ProgressionPlan.build(
         progressions[progressionIndex],
@@ -101,11 +126,21 @@ export default function App() {
     } catch {
       return undefined;
     }
-  }, [view, progressions, progressionIndex, pattern, subdivision, starts]);
+  }, [view, instrument, progressions, progressionIndex, pattern, subdivision, starts]);
+  const keyPlan = useMemo(() => {
+    if (view !== 'progression' || instrument !== 'keyboard') return undefined;
+    try {
+      return KeyboardPlan.build(progressions[progressionIndex], pattern, subdivision);
+    } catch {
+      return undefined;
+    }
+  }, [view, instrument, progressions, progressionIndex, pattern, subdivision]);
+  const activePlan: ProgressionPlan | KeyboardPlan | undefined = piano ? keyPlan : plan;
   /** The frets the chosen area covers, for the neck and the messages. */
   const region = starts && { start: starts.min, end: starts.max + defaultSpan - 1 };
 
-  const sequence: TimedSequence | undefined = view === 'chord' ? chordSequence : plan?.sequence;
+  const sequence: TimedSequence | undefined =
+    view === 'chord' ? (piano ? keySequence : chordSequence) : activePlan?.sequence;
   const { playing, active, update, stop } = playback;
 
   // A link with play=yes waits for the first tap or key press (browsers do not allow audio before
@@ -133,6 +168,7 @@ export default function App() {
   // The address bar follows the page, so its link can be shared as it is.
   const shareState: ShareState = {
     view,
+    instrument,
     keyIndex,
     mode,
     extension,
@@ -168,17 +204,32 @@ export default function App() {
     else if (active) setLivePart(active.part);
   }, [playing, active]);
 
-  const step = plan && plan.steps[Math.min(livePart ?? focusStep, plan.steps.length - 1)];
-  const stepIndex = plan && step ? plan.steps.indexOf(step) : 0;
+  const steps: readonly (PlanStep | KeyboardStep)[] | undefined = activePlan?.steps;
+  const stepIndex = steps ? Math.min(livePart ?? focusStep, steps.length - 1) : 0;
+  const step = steps?.[stepIndex];
   const inProgression = view === 'progression' && !!step;
   const chord = inProgression ? step.chord : singleChord;
-  const shape = inProgression ? step.shape : position === 'all' ? undefined : playShape;
+  const guitarStep = inProgression && plan ? plan.steps[stepIndex] : undefined;
+  const pianoStep = inProgression && keyPlan ? keyPlan.steps[stepIndex] : undefined;
+  const shape = guitarStep ? guitarStep.shape : position === 'all' ? undefined : playShape;
+  const pianoShape = pianoStep ? pianoStep.shape : keyShape;
+  const activeFret = playback.active?.note instanceof FretNote ? playback.active.note : undefined;
   const marked = useMemo(() => {
-    if (!plan || !inProgression) return [];
+    if (!plan || !inProgression || piano) return [];
     const outgoing = plan.guideTones[stepIndex];
     const incoming = plan.guideTones[(stepIndex - 1 + plan.steps.length) % plan.steps.length];
     return [outgoing?.seventh, incoming?.third].filter((note) => !!note);
-  }, [plan, inProgression, stepIndex]);
+  }, [plan, inProgression, piano, stepIndex]);
+
+  // Switching instrument brings back the sound last used on it, and a pattern it can play.
+  const switchInstrument = (next: Instrument) => {
+    if (next === instrument) return;
+    voiceMemory.current[instrument] = playback.voiceId;
+    setInstrument(next);
+    playback.setVoice(voiceMemory.current[next] ?? defaultVoiceFor(next).id);
+    const available = patternsFor(next);
+    if (!available.some((option) => option.id === patternId)) setPatternId(available[0].id);
+  };
 
   // Clicking the neck starts a box there; clicking the box that is already chosen goes back to
   // showing every position.
@@ -195,16 +246,23 @@ export default function App() {
   // picked inside it. Clicking the chosen area again lets the app choose freely.
   const chooseArea = (start: number) => setArea((now) => (now === start ? null : start));
 
-  const summary = inProgression
-    ? region
-      ? `${describeBox(step.shape)} · every box kept within frets ${region.start}–${region.end} · click the area again to let the app choose · rings mark the guide tones`
-      : `${describeBox(step.shape)} · boxes chosen to keep your hand close · rings mark the guide tones · click the neck to keep them in one area`
-    : position === 'all'
-      ? `Every position shown · Play uses ${describeBox(playShape).toLowerCase()} · click a fret to start a box`
-      : `${describeBox(playShape)} · ${playShape.notes.length} notes in this box · click it again to show every position`;
+  const summary = piano
+    ? `${pianoShape.label} · ${
+        pianoStep
+          ? 'each chord starts on its root near middle C'
+          : `${keyShape.notes.length} notes, two octaves up from the root near middle C`
+      } · click a key to hear it`
+    : guitarStep
+      ? region
+        ? `${describeBox(guitarStep.shape)} · every box kept within frets ${region.start}–${region.end} · click the area again to let the app choose · rings mark the guide tones`
+        : `${describeBox(guitarStep.shape)} · boxes chosen to keep your hand close · rings mark the guide tones · click the neck to keep them in one area`
+      : position === 'all'
+        ? `Every position shown · Play uses ${describeBox(playShape).toLowerCase()} · click a fret to start a box`
+        : `${describeBox(playShape)} · ${playShape.notes.length} notes in this box · click it again to show every position`;
 
-  const emptyMessage =
-    view === 'progression'
+  const emptyMessage = piano
+    ? 'This pattern doesn’t fit here. Try another pattern.'
+    : view === 'progression'
       ? region
         ? `This pattern doesn’t fit every chord within frets ${region.start}–${region.end}. Click the area again to let the app choose, or try another pattern.`
         : 'This pattern doesn’t fit every chord of the progression. Try another pattern.'
@@ -231,7 +289,7 @@ export default function App() {
             extension={extension}
             progressions={progressions}
             progressionIndex={progressionIndex}
-            plan={plan}
+            plan={activePlan}
             shown={stepIndex}
             playing={playing}
             onExtensionChange={setExtension}
@@ -241,7 +299,7 @@ export default function App() {
             }}
             onSelectStep={(index) => {
               setFocusStep(index);
-              if (plan) playback.sound(strum(plan.steps[index].shape));
+              if (activePlan) playback.sound(strum(activePlan.steps[index].shape));
             }}
           />
         ) : (
@@ -252,21 +310,46 @@ export default function App() {
             onExtensionChange={setExtension}
             onSelect={(index) => {
               setDegree(index);
-              playback.sound(strum(ArpeggioShape.forChord(chords[index], boxStart)));
+              playback.sound(
+                strum(
+                  piano
+                    ? KeyboardShape.forChord(chords[index])
+                    : ArpeggioShape.forChord(chords[index], boxStart),
+                ),
+              );
             }}
           />
         )}
         <SelectedChord
           chord={chord}
-          shape={inProgression ? step.shape : playShape}
+          shape={piano ? pianoShape : (guitarStep?.shape ?? playShape)}
           onSoundTone={(midi) => playback.sound([midi])}
-          progression={inProgression && plan ? { plan, index: stepIndex } : undefined}
+          progression={
+            guitarStep && plan
+              ? guitarDetail(plan, stepIndex)
+              : pianoStep && keyPlan
+                ? keyboardDetail(keyPlan, stepIndex)
+                : undefined
+          }
         />
       </div>
       <section className="panel fretboard-panel" aria-labelledby="fretboard-title">
         <div className="section-heading">
-          <h2 id="fretboard-title">{chord.name} across the neck</h2>
-          <EffectsMenu playback={playback} />
+          <h2 id="fretboard-title">
+            {chord.name} {piano ? 'on the keyboard' : 'across the neck'}
+          </h2>
+          <div className="mode-switch instrument-switch" aria-label="Instrument">
+            {(['guitar', 'keyboard'] as const).map((option) => (
+              <button
+                key={option}
+                aria-pressed={instrument === option}
+                onClick={() => switchInstrument(option)}
+              >
+                {option === 'guitar' ? 'Guitar' : 'Keyboard'}
+              </button>
+            ))}
+          </div>
+          <EffectsMenu playback={playback} instrument={instrument} />
         </div>
         <div className="pattern-controls" role="group" aria-label="Pattern and playback">
           <PatternControls
@@ -278,6 +361,7 @@ export default function App() {
             onSubdivisionChange={setSubdivision}
             onTempoChange={setTempo}
             playback={playback}
+            patterns={patterns}
           />
         </div>
         {armed && (
@@ -287,27 +371,37 @@ export default function App() {
         )}
         <FretboardLegend chord={chord} />
         <p className="hint shape-summary">{summary}</p>
-        <FretboardView
-          chord={chord}
-          shape={shape}
-          active={playback.active?.note}
-          marked={marked}
-          onSelectPosition={view === 'chord' ? choosePosition : chooseArea}
-          {...(view === 'progression' && {
-            chosenStart: area,
-            region,
-            previewWindow: (start: number) => {
-              const range = areaStarts(start);
-              return { start: range.min, end: range.max + defaultSpan - 1 };
-            },
-          })}
-        />
+        {piano ? (
+          <KeyboardView
+            chord={chord}
+            shape={pianoShape}
+            active={playback.active?.note}
+            onPlayKey={(midi) => playback.sound([midi])}
+          />
+        ) : (
+          <FretboardView
+            chord={chord}
+            shape={shape}
+            active={activeFret}
+            marked={marked}
+            onSelectPosition={view === 'chord' ? choosePosition : chooseArea}
+            {...(view === 'progression' && {
+              chosenStart: area,
+              region,
+              previewWindow: (start: number) => {
+                const range = areaStarts(start);
+                return { start: range.min, end: range.max + defaultSpan - 1 };
+              },
+            })}
+          />
+        )}
         <PatternReadout
           sequence={sequence}
           tempo={tempo}
           playback={playback}
           emptyMessage={emptyMessage}
           fifths={keySignature(key)}
+          instrument={instrument}
         />
       </section>
       <footer className="site-footer">

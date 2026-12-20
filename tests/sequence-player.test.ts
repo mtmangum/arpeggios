@@ -11,10 +11,11 @@ const leadIn = 0.08;
 afterEach(() => vi.useRealTimers());
 
 /** A fake audio engine whose clock follows the (fake) system time. */
-type Overrides = { prepare?: () => Promise<void>; pluck?: (midi: number, time: number) => void };
+type Pluck = (midi: number, time: number, duration?: number) => void;
+type Overrides = { prepare?: () => Promise<void>; pluck?: Pluck };
 
 function fakeAudio(overrides: Overrides = {}) {
-  const pluck = vi.fn<(midi: number, time: number) => void>(overrides.pluck);
+  const pluck = vi.fn<Pluck>(overrides.pluck);
   const audio = {
     get currentTime() {
       return Date.now() / 1000;
@@ -44,6 +45,19 @@ describe('SequencePlayer', () => {
     // The second loop repeats the first, note for note.
     expect(midis.slice(8, 16)).toEqual(midis.slice(0, 8));
     expect(midis.slice(0, 8)).toEqual(sequence.events.map((e) => e.note.midi));
+    player.stop();
+  });
+
+  it('gives each note its length, so a held sound knows when to stop', async () => {
+    vi.useFakeTimers({ now: 1000 * 1000 });
+    const audio = fakeAudio();
+    const player = new SequencePlayer(audio);
+    await player.play(sequence, bpm, handlers());
+    await vi.advanceTimersByTimeAsync(1000);
+    const lengths = audio.pluck.mock.calls.map(([, , duration]) => duration);
+    expect(lengths.length).toBeGreaterThan(0);
+    for (const [i, length] of lengths.entries())
+      expect(length).toBeCloseTo(sequence.events[i].durationSeconds(bpm), 9);
     player.stop();
   });
 

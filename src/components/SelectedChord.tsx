@@ -1,4 +1,10 @@
-import { Fretboard, type ArpeggioShape, type ChordRole, type ProgressionPlan } from '../domain';
+import {
+  Fretboard,
+  type ChordRole,
+  type KeyboardPlan,
+  type ProgressionPlan,
+  type SoundingNote,
+} from '../domain';
 import type { Chord } from '../theory';
 
 const qualityNames: Record<Chord['quality'], string> = {
@@ -52,38 +58,80 @@ export function describeHandMove(frets: number, from: string): string {
   return `${frets > 0 ? 'up' : 'down'} ${Math.abs(frets)} ${Math.abs(frets) === 1 ? 'fret' : 'frets'} from ${from}`;
 }
 
+/** How the range moved on the keyboard, in words: "same range as G", "up 5 semitones from C". */
+export function describeKeyMove(semitones: number, from: string): string {
+  if (semitones === 0) return `same range as ${from}`;
+  const size = Math.abs(semitones);
+  return `${semitones > 0 ? 'up' : 'down'} ${size} ${size === 1 ? 'semitone' : 'semitones'} from ${from}`;
+}
+
+/** What the progression view adds to the card, for either instrument. */
+export interface ProgressionDetailInfo {
+  /** The chords of the loop, in order. */
+  readonly strip: readonly { readonly degree: string; readonly name: string }[];
+  /** Which of them this is. */
+  readonly index: number;
+  /** What the hand position is called: a box on the neck, a range on the keyboard. */
+  readonly label: string;
+  /** Where it is and how far the hand moved to get there. */
+  readonly text: string;
+}
+
+/** The neck's detail: the chord's box and how far it moved from the chord before. */
+export function guitarDetail(plan: ProgressionPlan, index: number): ProgressionDetailInfo {
+  const { steps } = plan;
+  const move = plan.handMove(index);
+  const { window } = steps[index].shape;
+  return {
+    strip: steps.map(({ chord }) => ({ degree: chord.degree, name: chord.name })),
+    index,
+    label: 'Box',
+    text:
+      `Frets ${window.start}–${window.end}${window.includesOpen ? ' plus open strings' : ''}` +
+      (steps.length > 1 ? ` · ${describeHandMove(move.frets, steps[move.from].chord.name)}` : ''),
+  };
+}
+
+/** The keyboard's detail: the chord's range and how far it moved from the chord before. */
+export function keyboardDetail(plan: KeyboardPlan, index: number): ProgressionDetailInfo {
+  const { steps } = plan;
+  const move = plan.handMove(index);
+  return {
+    strip: steps.map(({ chord }) => ({ degree: chord.degree, name: chord.name })),
+    index,
+    label: 'Range',
+    text:
+      steps[index].shape.label +
+      (steps.length > 1
+        ? ` · ${describeKeyMove(move.semitones, steps[move.from].chord.name)}`
+        : ''),
+  };
+}
+
 /**
- * What the progression view adds to the card: where the chord sits in the loop, and which box it
- * is played in and how far the hand moved to get there. (The guide tones are listed in the
+ * What the progression view adds to the card: where the chord sits in the loop, and where the
+ * hand plays it and how far it moved to get there. (The guide tones are listed in the
  * progression panel.)
  */
-function ProgressionDetail({ plan, index }: { plan: ProgressionPlan; index: number }) {
-  const { steps } = plan;
-  const step = steps[index];
-  const move = plan.handMove(index);
-  const { window } = step.shape;
-  const name = (i: number) => steps[i].chord.name;
+function ProgressionDetail({ detail }: { detail: ProgressionDetailInfo }) {
+  const { strip, index } = detail;
   return (
     <div className="progression-detail">
-      <ol className="step-strip" aria-label={`Chord ${index + 1} of ${steps.length}`}>
-        {steps.map((other, i) => (
+      <ol className="step-strip" aria-label={`Chord ${index + 1} of ${strip.length}`}>
+        {strip.map((other, i) => (
           <li
             key={i}
             className={i === index ? 'is-current' : undefined}
             aria-current={i === index ? 'step' : undefined}
           >
-            <span>{other.chord.degree}</span>
-            <strong>{other.chord.name}</strong>
+            <span>{other.degree}</span>
+            <strong>{other.name}</strong>
           </li>
         ))}
       </ol>
       <p className="detail-line">
-        <span className="detail-label">Box</span>
-        <span className="detail-box">
-          Frets {window.start}–{window.end}
-          {window.includesOpen && ' plus open strings'}
-          {steps.length > 1 && ` · ${describeHandMove(move.frets, name(move.from))}`}
-        </span>
+        <span className="detail-label">{detail.label}</span>
+        <span className="detail-box">{detail.text}</span>
       </p>
     </div>
   );
@@ -96,12 +144,12 @@ export function SelectedChord({
   progression,
 }: {
   chord: Chord;
-  /** The box the chord is played in; a tone sounds at its lowest note there. */
-  shape: ArpeggioShape;
+  /** Where the chord is played (a box or a range of keys); a tone sounds at its lowest note there. */
+  shape: { readonly voicing: readonly SoundingNote[] };
   /** Called with the pitch of the tone that was clicked. */
   onSoundTone: (midi: number) => void;
-  /** In progression view: the plan and which of its chords this is. */
-  progression?: { plan: ProgressionPlan; index: number };
+  /** In progression view: the loop, which chord of it this is, and where it is played. */
+  progression?: ProgressionDetailInfo;
 }) {
   const tones = Fretboard.tones(chord);
   const pitch = new Map(shape.voicing.map((note) => [note.tone.role, note.midi]));
@@ -145,7 +193,7 @@ export function SelectedChord({
           </li>
         ))}
       </ul>
-      {progression && <ProgressionDetail plan={progression.plan} index={progression.index} />}
+      {progression && <ProgressionDetail detail={progression} />}
     </aside>
   );
 }

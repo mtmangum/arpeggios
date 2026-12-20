@@ -1,4 +1,4 @@
-import type { SequenceEvent, TimedSequence } from '../domain';
+import type { SequenceEvent, SoundingNote, TimedSequence } from '../domain';
 import type { NoteAudio } from './NoteAudio';
 
 /** The browser paused, lost, or silenced the audio while playing. */
@@ -24,7 +24,7 @@ const silentNotesLimit = 4;
 
 export interface PlaybackHandlers {
   /** Called as each note sounds. `null` means playback ended without a note to show. */
-  onNote: (event: SequenceEvent | null) => void;
+  onNote: (event: SequenceEvent<SoundingNote> | null) => void;
   onError: (error: unknown) => void;
 }
 
@@ -249,7 +249,7 @@ export class SequencePlayer {
         }
         // A note more than a moment late (a throttled background tab) is dropped, not bunched up.
         if (time < now - 0.1) continue;
-        this.audio.pluck(event.note.midi, Math.max(time, now));
+        this.audio.pluck(event.note.midi, Math.max(time, now), event.durationSeconds(run.bpm));
         run.heard.push(Math.max(time, now));
         const { generation, handlers } = run;
         const timer = setTimeout(

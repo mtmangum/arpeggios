@@ -6,7 +6,9 @@ import {
   isTriplet,
   signatureMarks,
   staffPitch,
+  writtenOctaveShift,
   type SequenceEvent,
+  type SoundingNote,
 } from '../../domain';
 import { glyphs } from './glyphs';
 
@@ -125,13 +127,18 @@ export function layoutNotation({
   events,
   fifths,
   labels = [],
+  shift = writtenOctaveShift,
 }: {
-  events: readonly SequenceEvent[];
+  events: readonly SequenceEvent<SoundingNote>[];
   fifths: number;
+  /** Semitones the music is written above where it sounds: 12 for guitar, 0 for piano. */
+  shift?: number;
   /** Text above the first note of each part of the sequence (the chords of a progression). */
   labels?: readonly string[];
 }): NotationLayout {
-  const pitches = events.map((event) => staffPitch(event.note.tone.note.name, event.note.midi));
+  const pitches = events.map((event) =>
+    staffPitch(event.note.tone.note.name, event.note.midi, shift),
+  );
   const bars = events.map((event) => barOf(event.startBeat));
   const accidentals = accidentalsToShow(pitches, bars, fifths);
 

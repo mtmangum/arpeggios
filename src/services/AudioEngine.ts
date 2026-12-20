@@ -1,7 +1,9 @@
 import type { NoteAudio } from './NoteAudio';
+import { renderOrgan } from './organSynth';
+import { renderPiano } from './pianoSynth';
 import { renderPluck } from './pluckSynth';
 import { maxDelaySeconds, type DelaySettings } from './delay';
-import { defaultVoice, distortionCurve, type GuitarVoice } from './voices';
+import { defaultVoice, distortionCurve, isOrganVoice, isPianoVoice, type Voice } from './voices';
 
 /** The echo effect: a tap off the compressor, delayed, filtered, fed back, and mixed in. */
 interface DelayBus {
@@ -11,7 +13,8 @@ interface DelayBus {
   wet: GainNode;
 }
 
-interface Voice {
+/** A note that is sounding or scheduled. */
+interface PlayingNote {
   source: AudioBufferSourceNode;
   gain: GainNode;
   /** When the note starts sounding, on the audio clock. */
@@ -21,6 +24,9 @@ interface Voice {
 /** Each note is loud; the compressor on the output keeps overlapping notes from clipping. */
 const voiceGain = 0.8;
 const fadeOutSeconds = 0.03;
+/** How long a held sound (the organ) lasts when played without a length, and how it lets go. */
+export const heldNoteSeconds = 0.9;
+export const organReleaseSeconds = 0.06;
 /**
  * Switching the delay off closes its send over this many echoes, within these bounds in
  * seconds, so the repeats taper away rather than dropping out.
@@ -40,11 +46,11 @@ export const idleContextMs = 5000;
 export class AudioEngine implements NoteAudio {
   private context?: AudioContext;
   private output?: AudioNode;
-  private voices = new Set<Voice>();
+  private voices = new Set<PlayingNote>();
   private buffers = new Map<string, AudioBuffer>();
   /** One amp per driven voice, built on first use and shared by all its notes. */
   private amps = new Map<string, AudioNode>();
-  private voice: GuitarVoice = defaultVoice;
+  private voice: Voice = defaultVoice;
   private bus?: DelayBus;
   /** A passive tap on the compressor's output, read by `outputLevel`. */
   private analyser?: AnalyserNode;
@@ -204,11 +210,11 @@ export class AudioEngine implements NoteAudio {
   }
 
   /** Takes hold on the next note: notes already scheduled or ringing keep the sound they had. */
-  setVoice(voice: GuitarVoice): void {
+  setVoice(voice: Voice): void {
     this.voice = voice;
   }
 
-  pluck(midi: number, time: number): void {
+  pluck(midi: number, time: number, duration?: number): void {
     const context = this.context;
     if (!context) throw new Error('Audio is not ready');
     this.lastSound = performance.now();
@@ -226,6 +232,14 @@ export class AudioEngine implements NoteAudio {
       gain.disconnect();
     };
     source.start(time);
+    // A held sound stops when its note does, with a short release; a plucked or struck one rings
+    // on by itself. A note played outside a pattern (a click) is held briefly.
+    if (isOrganVoice(sound)) {
+      const end = time + (duration ?? heldNoteSeconds);
+      gain.gain.setValueAtTime(voiceGain, end);
+      gain.gain.linearRampToValueAtTime(0, end + organReleaseSeconds);
+      source.stop(end + organReleaseSeconds + 0.01);
+    }
   }
 
   stop(): void {
@@ -250,7 +264,7 @@ export class AudioEngine implements NoteAudio {
   }
 
   /** Fades out the voices picked by `which` and forgets them. */
-  private silence(which: (voice: Voice) => boolean): void {
+  private silence(which: (voice: PlayingNote) => boolean): void {
     const context = this.context;
     if (!context) return;
     const now = context.currentTime;
@@ -269,7 +283,7 @@ export class AudioEngine implements NoteAudio {
    * Where a voice's notes plug in: straight into the compressor for a clean sound, or into its
    * amp (distortion curve, speaker low-pass, output level) and on to the compressor.
    */
-  private destination(context: AudioContext, voice: GuitarVoice): AudioNode {
+  private destination(context: AudioContext, voice: Voice): AudioNode {
     const output = this.output ?? context.destination;
     if (voice.drive <= 0) return output;
     let amp = this.amps.get(voice.id);
@@ -292,11 +306,15 @@ export class AudioEngine implements NoteAudio {
   }
 
   /** Each pitch is rendered once per voice and context, then reused. */
-  private buffer(context: AudioContext, voice: GuitarVoice, midi: number): AudioBuffer {
+  private buffer(context: AudioContext, voice: Voice, midi: number): AudioBuffer {
     const key = `${voice.id}:${midi}`;
     let buffer = this.buffers.get(key);
     if (!buffer) {
-      const samples = renderPluck(midi, context.sampleRate, voice.pluck);
+      const samples = isPianoVoice(voice)
+        ? renderPiano(midi, context.sampleRate, voice.piano)
+        : isOrganVoice(voice)
+          ? renderOrgan(midi, context.sampleRate, voice.organ)
+          : renderPluck(midi, context.sampleRate, voice.pluck);
       buffer = context.createBuffer(1, samples.length, context.sampleRate);
       buffer.copyToChannel(samples, 0);
       this.buffers.set(key, buffer);

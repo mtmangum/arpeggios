@@ -1,7 +1,15 @@
-import { arpeggioPatterns, defaultSpan, subdivisions, type Subdivision } from '../domain';
+import {
+  arpeggioPatterns,
+  defaultSpan,
+  instruments,
+  patternsFor,
+  subdivisions,
+  type Instrument,
+  type Subdivision,
+} from '../domain';
 import { MusicalKey, type Extension, type Mode } from '../theory';
 import { defaultTheme, themeOptions, type ThemePreference } from './themes';
-import { defaultVoice, delayDivisions, guitarVoices, maxFeedback } from '../services';
+import { defaultVoiceFor, delayDivisions, maxFeedback, voicesFor } from '../services';
 
 /**
  * Everything about the page that can be shared as a link. The address bar holds it as a query
@@ -10,6 +18,8 @@ import { defaultVoice, delayDivisions, guitarVoices, maxFeedback } from '../serv
  */
 export interface ShareState {
   view: 'chord' | 'progression';
+  /** The guitar neck or the piano keyboard, with that instrument's sounds and patterns. */
+  instrument: Instrument;
   /** Index into the circle of fifths, 0 (C) to 11 (F). */
   keyIndex: number;
   mode: Mode;
@@ -29,6 +39,7 @@ export interface ShareState {
   patternId: string;
   subdivision: Subdivision;
   tempo: number;
+  /** A sound of the instrument (see `voicesFor`). */
   voiceId: string;
   /** The colour theme. */
   theme: ThemePreference;
@@ -46,6 +57,7 @@ export const lastBoxStart = 22 - defaultSpan + 1;
 
 export const defaultShareState: ShareState = {
   view: 'chord',
+  instrument: 'guitar',
   keyIndex: 0,
   mode: 'major',
   extension: 'triads',
@@ -58,7 +70,7 @@ export const defaultShareState: ShareState = {
   patternId: arpeggioPatterns[0].id,
   subdivision: 'eighth',
   tempo: 100,
-  voiceId: defaultVoice.id,
+  voiceId: defaultVoiceFor('guitar').id,
   theme: defaultTheme,
   play: false,
   delay: { enabled: false, division: 'dotted-8th', feedback: 0.4, mix: 0.35 },
@@ -91,8 +103,10 @@ export function parseShareState(
   const d = defaultShareState;
   const q = new URLSearchParams(search);
   const box = q.get('box');
+  const instrument = oneOf(q.get('instrument'), instruments) ?? d.instrument;
   return {
     view: oneOf(q.get('view'), ['chord', 'progression'] as const) ?? d.view,
+    instrument,
     keyIndex: inRange(wholeNumber(q.get('key')), 0, MusicalKey.count - 1) ?? d.keyIndex,
     mode: oneOf(q.get('mode'), ['major', 'minor'] as const) ?? d.mode,
     extension: oneOf(q.get('chords'), ['triads', 'sevenths', 'ninths'] as const) ?? d.extension,
@@ -106,7 +120,7 @@ export function parseShareState(
     patternId:
       oneOf(
         q.get('pattern'),
-        arpeggioPatterns.map((pattern) => pattern.id),
+        patternsFor(instrument).map((pattern) => pattern.id),
       ) ?? d.patternId,
     subdivision:
       oneOf(
@@ -117,8 +131,8 @@ export function parseShareState(
     voiceId:
       oneOf(
         q.get('sound'),
-        guitarVoices.map((voice) => voice.id),
-      ) ?? d.voiceId,
+        voicesFor(instrument).map((voice) => voice.id),
+      ) ?? defaultVoiceFor(instrument).id,
     theme:
       oneOf(
         q.get('theme'),
@@ -149,22 +163,26 @@ export function shareQuery(state: ShareState): string {
     if (value !== fallback) q.set(name, String(value));
   };
   set('view', state.view, d.view);
+  set('instrument', state.instrument, d.instrument);
   set('key', state.keyIndex, d.keyIndex);
   set('mode', state.mode, d.mode);
   set('chords', state.extension, d.extension);
   if (state.view === 'chord') {
     set('degree', state.degree + 1, d.degree + 1);
-    if (state.position !== 'all') q.set('box', String(state.position));
-    else set('from', state.lastBox, d.lastBox);
+    // Boxes are the guitar's; the keyboard has no choice of range yet.
+    if (state.instrument === 'guitar') {
+      if (state.position !== 'all') q.set('box', String(state.position));
+      else set('from', state.lastBox, d.lastBox);
+    }
   } else {
     set('progression', state.progressionIndex + 1, d.progressionIndex + 1);
-    if (state.area !== null) q.set('area', String(state.area));
+    if (state.area !== null && state.instrument === 'guitar') q.set('area', String(state.area));
     set('step', state.focusStep + 1, d.focusStep + 1);
   }
   set('pattern', state.patternId, d.patternId);
   set('rhythm', state.subdivision, d.subdivision);
   set('bpm', state.tempo, d.tempo);
-  set('sound', state.voiceId, d.voiceId);
+  set('sound', state.voiceId, defaultVoiceFor(state.instrument).id);
   set('theme', state.theme, d.theme);
   if (state.play) q.set('play', 'yes');
   // The delay's settings are kept while it is off, so switching it on in the link's page sounds

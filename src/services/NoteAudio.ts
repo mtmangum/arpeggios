@@ -1,5 +1,5 @@
 import type { DelaySettings } from './delay';
-import type { GuitarVoice } from './voices';
+import type { Voice } from './voices';
 
 /** Contract between the sequencer and a sound source, independent of the browser audio engine. */
 export interface NoteAudio {
@@ -13,10 +13,14 @@ export interface NoteAudio {
    * using it). Like `prepare`, it must be called straight from a click or key press. Optional.
    */
   ensure?(): Promise<void>;
-  /** Starts a plucked note at an audio-clock time (never earlier than `currentTime`). */
-  pluck(midi: number, time: number): void;
+  /**
+   * Starts a note at an audio-clock time (never earlier than `currentTime`). `duration`, in
+   * seconds, is how long the note is held: a sustained sound such as the organ stops then, while
+   * a plucked or struck one rings on by itself.
+   */
+  pluck(midi: number, time: number, duration?: number): void;
   /** Changes the sound of notes plucked from now on; notes already sounding are left alone. */
-  setVoice?(voice: GuitarVoice): void;
+  setVoice?(voice: Voice): void;
   /**
    * The loudest sample of what is being sent to the speakers right now, 0 for silence. Lets the
    * player notice output that has gone silent while the clock still runs, which Safari can do.

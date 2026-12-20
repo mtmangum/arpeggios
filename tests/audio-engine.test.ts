@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine, idleContextMs } from '../src/services';
+import {
+  AudioEngine,
+  heldNoteSeconds,
+  idleContextMs,
+  organReleaseSeconds,
+  soundById,
+} from '../src/services';
 
 function fakeNode() {
   const node = { connect: vi.fn((next: unknown) => next), disconnect: vi.fn() };
@@ -192,6 +198,33 @@ describe('AudioEngine', () => {
     engine.pluck(60, 5.5);
     engine.pluck(64, 5.75);
     expect(fake.sources.map((s) => s.start.mock.calls[0][0])).toEqual([5.5, 5.75]);
+  });
+
+  it('holds an organ note for its length, then lets go with a short release', async () => {
+    const engine = await ready();
+    engine.setVoice(soundById('organ'));
+    engine.pluck(60, 5.5, 0.25);
+    engine.pluck(64, 6); // no length: a click, held briefly
+    const [held, clicked] = fake.sources;
+    expect(held.stop).toHaveBeenCalledWith(expect.closeTo(5.75 + organReleaseSeconds + 0.01, 6));
+    expect(fake.gains[0].gain.setValueAtTime).toHaveBeenCalledWith(expect.any(Number), 5.75);
+    expect(fake.gains[0].gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+      0,
+      expect.closeTo(5.75 + organReleaseSeconds, 6),
+    );
+    expect(clicked.stop).toHaveBeenCalledWith(
+      expect.closeTo(6 + heldNoteSeconds + organReleaseSeconds + 0.01, 6),
+    );
+  });
+
+  it('lets plucked and struck notes ring whatever their length', async () => {
+    const engine = await ready();
+    engine.pluck(60, 5.5, 0.25);
+    engine.setVoice(soundById('grand'));
+    engine.pluck(60, 6, 0.25);
+    for (const source of fake.sources) expect(source.stop).not.toHaveBeenCalled();
+    for (const gain of fake.gains.slice(0, 2))
+      expect(gain.gain.linearRampToValueAtTime ?? vi.fn()).not.toHaveBeenCalled();
   });
 
   it('renders each pitch once and reuses it', async () => {

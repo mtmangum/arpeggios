@@ -4,3 +4,5 @@ export * from './SequencePlayer';
 export * from './pluckSynth';
 export * from './voices';
 export * from './delay';
+export * from './pianoSynth';
+export * from './organSynth';

@@ -10,6 +10,7 @@ import {
   arpeggioPatterns,
   renderTab,
   tabCell,
+  type FretNote,
   type TimedSequence,
 } from '../src/domain';
 import { Chord, MusicalKey, Note, Progression } from '../src/theory';
@@ -35,8 +36,9 @@ describe('tabCell', () => {
       sequence.events.forEach((event, index) => {
         const { column, width } = tabCell(index, sequence.barStarts);
         // Lines run from the high string down, so string 0 is the last line.
-        const line = lines[lines.length - 1 - event.note.string];
-        expect(line.slice(column, column + width)).toBe(String(event.note.fret).padStart(3, '-'));
+        const note = event.note as FretNote;
+        const line = lines[lines.length - 1 - note.string];
+        expect(line.slice(column, column + width)).toBe(String(note.fret).padStart(3, '-'));
       });
     }
   });

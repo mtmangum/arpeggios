@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import {
+  KeyNote,
+  KeyboardPlan,
+  KeyboardSequence,
+  KeyboardShape,
+  arpeggioPatterns,
+  keyboardRange,
+  keyboardSpan,
+  noteStripCell,
+  patternsFor,
+  pitchName,
+  renderNoteStrip,
+} from '../src/domain';
+import { Chord, MusicalKey, Note, Progression } from '../src/theory';
+import { ChordTone } from '../src/domain';
+
+const pattern = (id: string) => arpeggioPatterns.find((p) => p.id === id)!;
+const everyChord = (visit: (chord: Chord, label: string) => void) => {
+  for (let index = 0; index < MusicalKey.count; index++)
+    for (const mode of ['major', 'minor'] as const) {
+      const key = new MusicalKey(index, mode);
+      for (const chord of [...key.chords, ...key.seventhChords, ...key.ninthChords])
+        visit(chord, `${key.name}: ${chord.name}`);
+    }
+};
+
+describe('keyboard notes', () => {
+  it('names notes with their octave, middle C being C4, keeping the spelling', () => {
+    const at = (name: string, midi: number) =>
+      pitchName(new KeyNote(midi, new ChordTone(new Note(name), 'R')));
+    expect(at('C', 60)).toBe('C4');
+    expect(at('A', 69)).toBe('A4');
+    expect(at('B♯', 60)).toBe('B♯3');
+    expect(at('C♭', 71)).toBe('C♭5');
+    expect(at('F♯', 54)).toBe('F♯3');
+  });
+});
+
+describe('KeyboardShape', () => {
+  it('starts on the root near middle C and covers two octaves, every tone twice, in all keys', () => {
+    everyChord((chord, label) => {
+      const shape = KeyboardShape.forChord(chord);
+      const { start, end } = shape.window;
+      expect(start % 12, label).toBe(chord.root.pitchClass);
+      expect(start, label).toBeGreaterThanOrEqual(55);
+      expect(start, label).toBeLessThanOrEqual(66);
+      expect(end - start + 1, label).toBe(keyboardSpan);
+      expect(end, label).toBeLessThanOrEqual(keyboardRange.high);
+      expect(shape.notes, label).toHaveLength(2 * chord.notes.length);
+      expect(shape.notes[0].tone.role, label).toBe('R');
+      const midis = shape.notes.map((n) => n.midi);
+      expect(midis, label).toEqual([...midis].sort((a, b) => a - b));
+      for (const note of shape.notes) expect(note.tone.note.pitchClass, label).toBe(note.midi % 12);
+      // The voicing is one of each tone, low to high, in the lower octave.
+      expect(shape.voicing.map((n) => n.tone.role).sort(), label).toEqual(
+        chord.notes.map((_, i) => ['R', '3', '5', '7', '9'][i]).sort(),
+      );
+      expect(shape.voicing[shape.voicing.length - 1].midi - start, label).toBeLessThan(12);
+    });
+  });
+
+  it('labels its range by its first and last chord tones', () => {
+    const c = new MusicalKey(0, 'major').chords[0];
+    expect(KeyboardShape.forChord(c).label).toBe('C4–G5');
+    expect(KeyboardShape.forChord(new MusicalKey(0, 'major').chords[4]).label).toBe('G3–D5');
+  });
+
+  it('refuses a range off the keyboard', () => {
+    const c = new MusicalKey(0, 'major').chords[0];
+    expect(() => KeyboardShape.forChord(c, keyboardRange.low - 1)).toThrow();
+    expect(() => KeyboardShape.forChord(c, keyboardRange.high - 10)).toThrow();
+  });
+});
+
+describe('KeyboardSequence', () => {
+  it('plays the range low to high, and back, with the ladder patterns', () => {
+    everyChord((chord, label) => {
+      const shape = KeyboardShape.forChord(chord);
+      const up = KeyboardSequence.build(shape, pattern('ascending'));
+      expect(
+        up.events.map((e) => e.note),
+        label,
+      ).toEqual(shape.notes);
+      const down = KeyboardSequence.build(shape, pattern('descending'));
+      expect(
+        down.events.map((e) => e.note),
+        label,
+      ).toEqual([...shape.notes].reverse());
+      const broken = KeyboardSequence.build(shape, pattern('broken-1-5-3-5'));
+      expect(broken.events.length, label).toBeGreaterThan(0);
+      for (let i = 0; i < broken.events.length; i += 4)
+        expect(
+          broken.events.slice(i, i + 4).map((e) => e.note.tone.role),
+          label,
+        ).toEqual(['R', '5', '3', '5']);
+    });
+  });
+
+  it('plays nothing for a guitar string pattern, which the piano does not offer', () => {
+    const shape = KeyboardShape.forChord(new MusicalKey(0, 'major').chords[0]);
+    for (const id of ['travis', 'p-i-m-a', 'sweep'])
+      expect(KeyboardSequence.build(shape, pattern(id)).events).toHaveLength(0);
+    expect(patternsFor('keyboard').map((p) => p.id)).toEqual([
+      'ascending',
+      'descending',
+      'up-down',
+      'broken-1-5-3-5',
+      'threes',
+    ]);
+    expect(patternsFor('guitar')).toEqual(arpeggioPatterns);
+  });
+
+  it('reads as note names, one cell per note, lined up with each note', () => {
+    const shape = KeyboardShape.forChord(new MusicalKey(0, 'major').chords[0]);
+    const sequence = KeyboardSequence.build(shape, pattern('ascending'));
+    expect(sequence.toTab()).toBe('C4  E4  G4  C5  E5  G5  ');
+    const plan = KeyboardPlan.build(Progression.forKey(new MusicalKey(6, 'minor'), 'ninths')[3]);
+    const strip = [...plan.sequence.toTab()];
+    plan.sequence.events.forEach((event, index) => {
+      const { column, width } = noteStripCell(index, plan.sequence.barStarts);
+      expect(
+        strip
+          .slice(column, column + width)
+          .join('')
+          .trim(),
+      ).toBe(pitchName(event.note));
+    });
+    expect(renderNoteStrip(plan.sequence.events, plan.sequence.barStarts)).toContain('| ');
+  });
+});
+
+describe('KeyboardPlan', () => {
+  it('plans every progression in all keys, modes and extensions, a bar per chord', () => {
+    let count = 0;
+    for (let index = 0; index < MusicalKey.count; index++)
+      for (const mode of ['major', 'minor'] as const)
+        for (const extension of ['triads', 'sevenths', 'ninths'] as const)
+          for (const progression of Progression.forKey(new MusicalKey(index, mode), extension))
+            for (const p of patternsFor('keyboard')) {
+              const plan = KeyboardPlan.build(progression, p, 'sixteenth');
+              count++;
+              const label = `${progression.label} ${p.id}`;
+              expect(
+                plan.steps.map((s) => s.chord.name),
+                label,
+              ).toEqual(progression.chords.map((c) => c.name));
+              expect(plan.sequence.totalBeats, label).toBe(4 * progression.chords.length);
+              expect(plan.sequence.partLabels, label).toEqual(
+                progression.chords.map((c) => c.name),
+              );
+              plan.sequence.events.forEach((event, i) => {
+                expect(event.index).toBe(i);
+                expect(Math.floor(event.startBeat / 4), label).toBe(event.part);
+              });
+            }
+    expect(count).toBe(12 * 2 * 3 * 5 * 5);
+  });
+
+  it('says how far the range moves between chords', () => {
+    const plan = KeyboardPlan.build(Progression.forKey(new MusicalKey(0, 'major'))[0]); // C F G
+    expect(plan.steps.map((s) => s.shape.window.start)).toEqual([60, 65, 55]);
+    expect(plan.handMove(1)).toEqual({ semitones: 5, from: 0 });
+    expect(plan.handMove(0)).toEqual({ semitones: 5, from: 2 });
+  });
+});

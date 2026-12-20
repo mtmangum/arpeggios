@@ -1,6 +1,12 @@
 import type { Chord, Progression } from '../theory';
 import { arpeggioPatterns, type ArpeggioPattern, type Subdivision } from './ArpeggioPattern';
-import { ArpeggioSequence, SequenceEvent, renderTab, type TimedSequence } from './ArpeggioSequence';
+import {
+  ArpeggioSequence,
+  joinParts,
+  renderTab,
+  type SequenceEvent,
+  type TimedSequence,
+} from './ArpeggioSequence';
 import { ArpeggioShape, defaultSpan } from './ArpeggioShape';
 import { Fretboard, type FretNote } from './Fretboard';
 
@@ -54,21 +60,10 @@ export class ProgressionSequence implements TimedSequence {
     readonly steps: readonly PlanStep[],
     readonly beatsPerChord: number,
   ) {
-    const events: SequenceEvent[] = [];
-    const barStarts = new Set<number>();
-    steps.forEach((step, part) => {
-      barStarts.add(events.length);
-      for (const event of step.sequence.events)
-        events.push(
-          new SequenceEvent(
-            events.length,
-            event.note,
-            part * beatsPerChord + event.startBeat,
-            event.durationBeats,
-            part,
-          ),
-        );
-    });
+    const { events, barStarts } = joinParts(
+      steps.map((step) => step.sequence),
+      beatsPerChord,
+    );
     this.events = events;
     this.barStarts = barStarts;
   }

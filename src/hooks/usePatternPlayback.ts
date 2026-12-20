@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SequenceEvent, TimedSequence } from '../domain';
+import type { SequenceEvent, SoundingNote, TimedSequence } from '../domain';
 import {
   AudioEngine,
   AudioStalledError,
@@ -7,7 +7,7 @@ import {
   defaultVoice,
   defaultDivision,
   delaySettings,
-  voiceById,
+  soundById,
   type NoteAudio,
 } from '../services';
 
@@ -45,9 +45,9 @@ export const defaultDelay: DelayControls = {
 export interface PatternPlayback {
   playing: boolean;
   /** The note sounding now, for highlighting. */
-  active: SequenceEvent | null;
+  active: SequenceEvent<SoundingNote> | null;
   error: string;
-  /** The id of the guitar sound in use (see `guitarVoices`). */
+  /** The id of the sound in use: a guitar or piano voice (see `voicesFor`). */
   voiceId: string;
   /** Changes the sound from the next note on, playing or not. */
   setVoice: (id: string) => void;
@@ -81,14 +81,14 @@ export function usePatternPlayback(
 ): PatternPlayback {
   const [audio] = useState<NoteAudio>(() => {
     const engine = new AudioEngine();
-    if (initial.voiceId) engine.setVoice?.(voiceById(initial.voiceId));
+    if (initial.voiceId) engine.setVoice?.(soundById(initial.voiceId));
     return engine;
   });
   const [player] = useState(() => new SequencePlayer(audio));
-  const [voiceId, setVoiceId] = useState(() => voiceById(initial.voiceId ?? defaultVoice.id).id);
+  const [voiceId, setVoiceId] = useState(() => soundById(initial.voiceId ?? defaultVoice.id).id);
   const [delay, setDelayControls] = useState(initial.delay ?? defaultDelay);
   const [playing, setPlaying] = useState(false);
-  const [active, setActive] = useState<SequenceEvent | null>(null);
+  const [active, setActive] = useState<SequenceEvent<SoundingNote> | null>(null);
   const [error, setError] = useState('');
   /** What the player was last given, so an unchanged render does not restart the loop. */
   const current = useRef<{ sequence: TimedSequence; bpm: number } | null>(null);
@@ -147,7 +147,7 @@ export function usePatternPlayback(
 
   const setVoice = useCallback(
     (id: string) => {
-      const voice = voiceById(id);
+      const voice = soundById(id);
       audio.setVoice?.(voice);
       setVoiceId(voice.id);
     },

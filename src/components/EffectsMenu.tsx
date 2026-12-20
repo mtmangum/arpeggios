@@ -1,14 +1,22 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PatternPlayback } from '../hooks/usePatternPlayback';
-import { delayDivisions, guitarVoices, maxFeedback } from '../services';
+import type { Instrument } from '../domain';
+import { delayDivisions, maxFeedback, voicesFor } from '../services';
 
 /**
- * A settings gear in the neck card's heading that opens the guitar sound and the delay in a
+ * A settings gear in the neck card's heading that opens the instrument's sound and the delay in a
  * popover. The delay's first control switches it on and off; the rest tune it. The gear fills with the accent
  * colour while the delay is on, like the pressed Play button, so a switch hidden in the popover
  * is not forgotten.
  */
-export function EffectsMenu({ playback }: { playback: PatternPlayback }) {
+export function EffectsMenu({
+  playback,
+  instrument = 'guitar',
+}: {
+  playback: PatternPlayback;
+  /** Whose sounds the Sound list offers. */
+  instrument?: Instrument;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -66,7 +74,7 @@ export function EffectsMenu({ playback }: { playback: PatternPlayback }) {
             value={playback.voiceId}
             onChange={(event) => playback.setVoice(event.target.value)}
           >
-            {guitarVoices.map((option) => (
+            {voicesFor(instrument).map((option) => (
               <option key={option.id} value={option.id}>
                 {option.label}
               </option>

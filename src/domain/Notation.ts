@@ -1,5 +1,6 @@
 import { MusicalKey } from '../theory';
 import type { SequenceEvent } from './ArpeggioSequence';
+import type { SoundingNote } from './Fretboard';
 
 /**
  * The musical side of standard notation for the guitar: where a spelled note sits on a treble
@@ -31,12 +32,19 @@ export interface StaffPitch {
   readonly step: number;
 }
 
-/** Where a spelled note of a given sounding pitch is written. Enharmonic spelling is kept. */
-export function staffPitch(noteName: string, soundingMidi: number): StaffPitch {
+/**
+ * Where a spelled note of a given sounding pitch is written. Enharmonic spelling is kept. `shift`
+ * is how far above the sound it is written: an octave for guitar, nothing for piano.
+ */
+export function staffPitch(
+  noteName: string,
+  soundingMidi: number,
+  shift = writtenOctaveShift,
+): StaffPitch {
   const letter = letters.indexOf(noteName[0]);
   if (letter < 0) throw new Error(`Invalid note: ${noteName}`);
   const alter = alters[noteName.slice(1)] ?? 0;
-  const octaves = (soundingMidi + writtenOctaveShift - alter - naturals[letter]) / 12 - 1;
+  const octaves = (soundingMidi + shift - alter - naturals[letter]) / 12 - 1;
   if (!Number.isInteger(octaves)) throw new Error(`${noteName} cannot be MIDI ${soundingMidi}`);
   return { letter, octave: octaves, alter, step: octaves * 7 + letter - bottomLine };
 }
@@ -139,10 +147,10 @@ export function beamCount(durationBeats: number): 0 | 1 | 2 {
 export const isTriplet = (durationBeats: number): boolean => Math.abs(durationBeats - 1 / 3) < eps;
 
 /** Notes shorter than a beat are beamed together a beat at a time. Single notes are left out. */
-export function beamGroups(events: readonly SequenceEvent[]): BeamGroup[] {
+export function beamGroups(events: readonly SequenceEvent<SoundingNote>[]): BeamGroup[] {
   const groups: BeamGroup[] = [];
   let start = 0;
-  const beatOf = (event: SequenceEvent) => Math.floor(event.startBeat + eps);
+  const beatOf = (event: SequenceEvent<SoundingNote>) => Math.floor(event.startBeat + eps);
   for (let i = 1; i <= events.length; i++) {
     const continues =
       i < events.length &&

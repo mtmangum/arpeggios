@@ -5,16 +5,22 @@ import { NotationView } from './notation/NotationView';
 import { TempoControl } from './TempoControl';
 import {
   arpeggioPatterns,
+  noteStripCell,
   subdivisions,
   tabCell,
+  writtenOctaveShift,
+  type ArpeggioPattern,
+  type Instrument,
   type Subdivision,
   type TimedSequence,
 } from '../domain';
 
-const groups = [
-  { label: 'Up the box', patterns: arpeggioPatterns.filter((p) => p.kind === 'ladder') },
-  { label: 'By string', patterns: arpeggioPatterns.filter((p) => p.kind === 'strings') },
-];
+/** The patterns in their groups; a group with none of `patterns` is left out. */
+const groupsOf = (patterns: readonly ArpeggioPattern[]) =>
+  [
+    { label: 'Up the box', patterns: patterns.filter((p) => p.kind === 'ladder') },
+    { label: 'By string', patterns: patterns.filter((p) => p.kind === 'strings') },
+  ].filter((group) => group.patterns.length > 0);
 
 /** Pattern, rhythm, tempo, and Play: the controls for what the neck plays. */
 export function PatternControls({
@@ -26,9 +32,12 @@ export function PatternControls({
   onSubdivisionChange,
   onTempoChange,
   playback,
+  patterns = arpeggioPatterns,
 }: {
   /** What Play would play. */
   sequence?: TimedSequence;
+  /** The patterns the instrument can play. */
+  patterns?: readonly ArpeggioPattern[];
   patternId: string;
   subdivision: Subdivision;
   tempo: number;
@@ -43,7 +52,7 @@ export function PatternControls({
       <label>
         Pattern
         <select value={patternId} onChange={(event) => onPatternChange(event.target.value)}>
-          {groups.map((group) => (
+          {groupsOf(patterns).map((group) => (
             <optgroup key={group.label} label={group.label}>
               {group.patterns.map((option) => (
                 <option key={option.id} value={option.id}>
@@ -85,7 +94,11 @@ export function PatternControls({
 }
 
 type CardName = 'tab' | 'notation';
-const cardTitles: Record<CardName, string> = { tab: 'Tab', notation: 'Notation' };
+/** The first card is tab for guitar and note names for piano. */
+const cardTitles = (instrument: Instrument): Record<CardName, string> => ({
+  tab: instrument === 'keyboard' ? 'Notes' : 'Tab',
+  notation: 'Notation',
+});
 
 /**
  * A card of the readout with a caption and a button that toggles it to fill the whole row: the
@@ -94,12 +107,14 @@ const cardTitles: Record<CardName, string> = { tab: 'Tab', notation: 'Notation' 
  */
 function ReadoutCard({
   name,
+  title,
   expanded,
   hidden,
   onToggle,
   children,
 }: {
   name: CardName;
+  title: string;
   /** This card is filling the row. */
   expanded: boolean;
   /** The other card is filling the row. */
@@ -107,7 +122,6 @@ function ReadoutCard({
   onToggle: () => void;
   children: ReactNode;
 }) {
-  const title = cardTitles[name];
   return (
     <section
       className={`readout-card ${name}-card${expanded ? ' is-expanded' : ''}${hidden ? ' is-hidden' : ''}`}
@@ -152,8 +166,11 @@ export function PatternReadout({
   playback,
   emptyMessage,
   fifths,
+  instrument = 'guitar',
 }: {
   sequence?: TimedSequence;
+  /** Guitar shows tab and notation an octave up; piano shows note names and notation as it sounds. */
+  instrument?: Instrument;
   /** The key signature to notate in: sharps (positive) or flats (negative). */
   fifths: number;
   tempo: number;
@@ -161,6 +178,8 @@ export function PatternReadout({
   emptyMessage: string;
 }) {
   const [expanded, setExpanded] = useState<CardName | null>(null);
+  const titles = cardTitles(instrument);
+  const piano = instrument === 'keyboard';
   const toggle = (name: CardName) => () => setExpanded((now) => (now === name ? null : name));
 
   // While playing, the tab scrolls to keep the sounding note's column in view. The text is
@@ -172,8 +191,9 @@ export function PatternReadout({
     const style = getComputedStyle(card);
     const padding = parseFloat(style.paddingLeft) || 0;
     const text = card.scrollWidth - padding - (parseFloat(style.paddingRight) || 0);
-    const character = text / line.length;
-    const cell = tabCell(index, sequence.barStarts);
+    // Counted by character, as drawn: a double sharp is one character but two UTF-16 units.
+    const character = text / [...line].length;
+    const cell = (piano ? noteStripCell : tabCell)(index, sequence.barStarts);
     return {
       start: padding + cell.column * character,
       end: padding + (cell.column + cell.width) * character,
@@ -199,16 +219,22 @@ export function PatternReadout({
           <div className="readout-pair">
             <ReadoutCard
               name="tab"
+              title={titles.tab}
               expanded={expanded === 'tab'}
               hidden={expanded === 'notation'}
               onToggle={toggle('tab')}
             >
-              <pre className="tab" aria-label="Tab" ref={tabRef}>
+              <pre
+                className={piano ? 'tab note-strip' : 'tab'}
+                aria-label={titles.tab}
+                ref={tabRef}
+              >
                 {sequence.toTab()}
               </pre>
             </ReadoutCard>
             <ReadoutCard
               name="notation"
+              title={titles.notation}
               expanded={expanded === 'notation'}
               hidden={expanded === 'tab'}
               onToggle={toggle('notation')}
@@ -218,10 +244,15 @@ export function PatternReadout({
                 fifths={fifths}
                 labels={sequence.partLabels}
                 active={playback.active?.index}
+                shift={piano ? 0 : writtenOctaveShift}
               />
             </ReadoutCard>
           </div>
-          <p className="hint notation-note">Written an octave above where the guitar sounds.</p>
+          <p className="hint notation-note">
+            {piano
+              ? 'Written where it sounds; middle C is C4.'
+              : 'Written an octave above where the guitar sounds.'}
+          </p>
           <p className="chord-notes">
             {sequence.events.map((e) => e.note.tone.note.name).join(' ')}
           </p>
