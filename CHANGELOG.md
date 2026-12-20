@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [0.12.0] - 2026-12-20
+
+### Added
+
+- The space bar plays and pauses, like the Play button. It is ignored while typing in a field or using a select, and a button or link reached with the keyboard keeps Space for itself. The Play button now announces the shortcut.
+
 ## [0.11.1] - 2026-12-20
 
 ### Changed

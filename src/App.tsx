@@ -12,6 +12,7 @@ import { parseShareState, type ShareState } from './config/shareUrl';
 import { usePatternPlayback } from './hooks/usePatternPlayback';
 import { readStoredTheme, useTheme } from './hooks/useTheme';
 import { useShareUrl } from './hooks/useShareUrl';
+import { usePlayPauseKey } from './hooks/usePlayPauseKey';
 import { useStartOnGesture } from './hooks/useStartOnGesture';
 import {
   ArpeggioSequence,
@@ -123,6 +124,14 @@ export default function App() {
     },
     () => setArmed(false),
   );
+
+  // Space plays and pauses, like the Play button. Not while a link is waiting for its first
+  // gesture: that gesture starts playback, and this would stop it again.
+  usePlayPauseKey(() => {
+    const { sequence: now, tempo: bpm } = latest.current;
+    if (playing) stop();
+    else if (now && now.events.length > 0) playback.play(now, bpm);
+  }, !armed);
 
   // The address bar follows the page, so its link can be shared as it is.
   const shareState: ShareState = {

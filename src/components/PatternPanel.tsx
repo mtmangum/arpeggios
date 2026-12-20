@@ -71,6 +71,7 @@ export function PatternControls({
       <button
         type="button"
         className="play-button"
+        aria-keyshortcuts="Space"
         disabled={!playable && !playback.playing}
         aria-pressed={playback.playing}
         onClick={() =>
