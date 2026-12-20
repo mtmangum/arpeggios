@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ArpeggioSequence, ArpeggioShape, arpeggioPatterns } from '../src/domain';
+import { ArpeggioSequence, ArpeggioShape, ProgressionPlan, arpeggioPatterns } from '../src/domain';
 import { AudioStalledError, SequencePlayer, type NoteAudio } from '../src/services';
-import { Chord, Note } from '../src/theory';
+import { Chord, MusicalKey, Note, Progression } from '../src/theory';
 
 const shape = ArpeggioShape.forChord(new Chord(new Note('C'), 'major', 'I'), 1);
 const sequence = ArpeggioSequence.build(shape, arpeggioPatterns[0], 'eighth'); // 8 notes, 4 beats
@@ -254,23 +254,45 @@ describe('SequencePlayer.update: changing what plays without stopping', () => {
   const plucks = (audio: ReturnType<typeof fakeAudio>) =>
     audio.pluck.mock.calls.map(([midi, time]) => ({ midi, time }));
 
-  it('hands over on the next beat: the old line finishes its beat, the new one starts exactly on the next', async () => {
+  it('finishes the pattern first: the new line starts exactly where the old one ends', async () => {
     const { audio, player } = await playing();
     const before = audio.pluck.mock.calls.length;
     player.update(other, bpm);
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(3000);
     const after = plucks(audio).slice(before);
-    // The old sequence keeps its place until the beat at origin + 1.0, then the new one begins.
-    expect(after[0]).toEqual({
-      midi: sequence.events[3].note.midi,
-      time: expect.closeTo(origin + 0.75, 3),
+    // The old pattern plays out its pass (8 notes, 2 s), then the new one begins on its end.
+    const old = after.filter((note) => note.time < origin + 2.0 - 1e-6);
+    old.forEach((note) => {
+      const i = Math.round((note.time - origin) / 0.25);
+      expect(note.midi).toBe(sequence.events[i].note.midi);
     });
-    expect(after[1].midi).toBe(other.events[0].note.midi);
-    expect(after[1].time).toBeCloseTo(origin + 1.0, 3);
-    after.slice(1, 6).forEach((note, i) => {
+    expect(old.at(-1)?.time).toBeCloseTo(origin + 1.75, 3);
+    const fresh = after.filter((note) => note.time >= origin + 2.0 - 1e-6);
+    fresh.slice(0, 4).forEach((note, i) => {
       expect(note.midi).toBe(other.events[i].note.midi);
-      expect(note.time).toBeCloseTo(origin + 1.0 + i * 0.25, 3);
+      expect(note.time).toBeCloseTo(origin + 2.0 + i * 0.25, 3);
     });
+    player.stop();
+  });
+
+  it('in a progression, finishes the chord sounding rather than the whole progression', async () => {
+    vi.useFakeTimers({ now: start * 1000 });
+    const audio = fakeAudio();
+    const player = new SequencePlayer(audio);
+    const key = new MusicalKey(0, 'major');
+    const progression = Progression.forKey(key, 'triads')[0];
+    const plan = ProgressionPlan.build(progression, arpeggioPatterns[0], 'eighth');
+    await player.play(plan.sequence, bpm, handlers());
+    await vi.advanceTimersByTimeAsync(600);
+    const before = audio.pluck.mock.calls.length;
+    player.update(other, bpm);
+    await vi.advanceTimersByTimeAsync(4000);
+    const after = plucks(audio).slice(before);
+    const firstChordEnd = plan.steps[0].sequence.totalBeats * 0.5;
+    const fresh = after.filter((note) => note.time >= origin + firstChordEnd - 1e-6);
+    expect(fresh[0].midi).toBe(other.events[0].note.midi);
+    expect(fresh[0].time).toBeCloseTo(origin + firstChordEnd, 3);
+    expect(firstChordEnd).toBeLessThan(plan.sequence.durationSeconds(bpm));
     player.stop();
   });
 
@@ -300,12 +322,12 @@ describe('SequencePlayer.update: changing what plays without stopping', () => {
     player.stop();
   });
 
-  it('uses the latest change if several arrive before the beat', async () => {
+  it('uses the latest change if several arrive before the pattern ends', async () => {
     const { audio, player } = await playing();
     const before = audio.pluck.mock.calls.length;
     player.update(other, bpm);
     player.update(sequence, bpm);
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(3000);
     const midis = plucks(audio)
       .slice(before)
       .map((note) => note.midi);
@@ -316,7 +338,7 @@ describe('SequencePlayer.update: changing what plays without stopping', () => {
   it('lights the new notes as they sound', async () => {
     const { player, h } = await playing();
     player.update(other, bpm);
-    await vi.advanceTimersByTimeAsync(1100);
+    await vi.advanceTimersByTimeAsync(2500); // past the end of the old pattern
     const lit = h.onNote.mock.calls.map(([event]) => event).filter(Boolean);
     expect(lit.some((event) => other.events.includes(event))).toBe(true);
     player.stop();
@@ -330,9 +352,10 @@ describe('SequencePlayer.update: changing what plays without stopping', () => {
     );
     expect(empty.events).toHaveLength(0);
     player.update(empty, bpm);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(3000);
     const during = audio.pluck.mock.calls.length;
-    expect(plucks(audio).every((note) => note.time < origin + 1.0 + 1e-6)).toBe(true);
+    // The pattern finishes its pass (to origin + 2.0); then the rests begin.
+    expect(plucks(audio).every((note) => note.time < origin + 2.0 - 1e-6)).toBe(true);
     expect(h.onNote).toHaveBeenLastCalledWith(null);
     expect(player.playing).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
@@ -345,7 +368,7 @@ describe('SequencePlayer.update: changing what plays without stopping', () => {
     expect(resumed[0].midi).toBe(other.events[0].note.midi);
     expect(resumed[0].time).toBeGreaterThanOrEqual(now);
     // Back on the grid of beats counted from where the rests began.
-    expect(((resumed[0].time - (origin + 1.0)) / 0.5) % 1).toBeCloseTo(0, 3);
+    expect(((resumed[0].time - (origin + 2.0)) / 0.5) % 1).toBeCloseTo(0, 3);
     player.stop();
   });
 

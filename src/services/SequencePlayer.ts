@@ -44,8 +44,10 @@ export interface PlayerTiming {
  * from a cancelled or replaced run, as in Chord Atlas's `ProgressionPlayer`.
  *
  * While it plays, `update` swaps in a different sequence or tempo without stopping: notes
- * already scheduled keep sounding, the old sequence carries on to the next beat, and the new one
- * starts exactly on that beat, so the rhythm never breaks.
+ * already scheduled keep sounding, the old sequence plays its pattern to the end (in a
+ * progression, to the end of the chord sounding), and the new one starts exactly where it ends,
+ * so a pattern is never cut off and the rhythm never breaks. A tempo change alone takes hold on
+ * the next beat.
  */
 interface Run {
   generation: number;
@@ -140,15 +142,42 @@ export class SequencePlayer {
   }
 
   /**
-   * Changes what is playing without stopping. The change takes effect on the next beat of the
-   * running grid. A sequence with no notes plays as rests, and playing resumes on the next update.
-   * Does nothing if nothing is playing.
+   * Changes what is playing without stopping. A new sequence (another chord, box or pattern)
+   * waits for the running pattern to finish: the end of its pass, or in a progression the end of
+   * the chord sounding. The same sequence at a new tempo takes over on the next beat. A sequence
+   * with no notes plays as rests, and playing resumes on the next update. Does nothing if nothing
+   * is playing.
    */
   update(sequence: TimedSequence, bpm: number): void {
     const run = this.run;
     if (!run) return;
     SequencePlayer.checkTempo(bpm);
-    run.pending = { sequence, bpm, boundary: this.nextBeat(run) };
+    const pending = run.pending;
+    const waiting = pending && pending.sequence !== run.sequence ? pending : undefined;
+    if (sequence === (pending?.sequence ?? run.sequence)) {
+      // Only the tempo changed: keep a change already waiting for its boundary, else the next beat.
+      run.pending = { sequence, bpm, boundary: pending?.boundary ?? this.nextBeat(run) };
+      return;
+    }
+    // A later change replaces one still waiting, at the boundary that one was waiting for.
+    run.pending = { sequence, bpm, boundary: waiting?.boundary ?? this.patternEnd(run) };
+  }
+
+  /**
+   * Where the running pattern ends: the end of the pass under way, or, if its notes belong to
+   * parts (the chords of a progression), the end of the part under way. Rests end on the next beat.
+   */
+  private patternEnd(run: Run): number {
+    const { events } = run.sequence;
+    if (events.length === 0) return this.nextBeat(run);
+    const passStart = run.segmentStart + run.loop * run.sequence.durationSeconds(run.bpm);
+    // A pass whose last note has been scheduled is complete: the next pass has not begun.
+    if (run.index === 0) return passStart;
+    const part = events[run.index - 1].part;
+    const next = events.findIndex((event, i) => i >= run.index && event.part !== part);
+    return next === -1
+      ? passStart + run.sequence.durationSeconds(run.bpm)
+      : passStart + events[next].startSeconds(run.bpm);
   }
 
   private static checkTempo(bpm: number): void {

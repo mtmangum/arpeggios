@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [0.19.0] - 2026-12-20
+
+### Changed
+
+- While playing, choosing another chord, box, note or pattern lets the pattern under way finish before the new one starts (in a progression, the chord sounding finishes). Before, the change cut in on the next beat. A tempo change still takes hold on the next beat.
+
+### Fixed
+
+- The keyboard skipped chord tones that the neck's box happens not to reach: at frets 6–9 for C major it played C3, E3, E4, G4, C5, missing G3 and C4. It now plays every chord tone across the box's range. Two-thirds of boxes had such gaps.
+
 ## [0.18.0] - 2026-12-20
 
 ### Changed

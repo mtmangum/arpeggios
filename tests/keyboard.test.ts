@@ -173,23 +173,48 @@ describe('KeyboardPlan', () => {
 });
 
 describe('the keyboard and the neck share one position', () => {
-  it('plays exactly the pitches of every box, for every chord in every key', () => {
+  it('covers the range of every box, holding all its notes and every chord tone in between', () => {
+    const problems: string[] = [];
     everyChord((chord, label) => {
+      const pitchClasses = new Set(chord.notes.map((n) => n.pitchClass));
       for (let start = 1; start <= 19; start++) {
         const neck = ArpeggioShape.forChord(chord, start);
         const keys = KeyboardShape.forNeck(neck);
-        expect(
-          keys.notes.map((n) => n.midi),
-          `${label} @${start}`,
-        ).toEqual(neck.notes.map((n) => n.midi));
-        expect(
-          keys.notes.map((n) => n.tone),
-          `${label} @${start}`,
-        ).toEqual(neck.notes.map((n) => n.tone));
-        expect(keys.window.start).toBeGreaterThanOrEqual(keyboardRange.low);
-        expect(keys.window.end).toBeLessThanOrEqual(keyboardRange.high);
+        const low = neck.notes[0].midi;
+        const high = neck.notes[neck.notes.length - 1].midi;
+        // Every chord tone from the box's lowest note to its highest: no gaps, nothing outside.
+        const expected: number[] = [];
+        for (let midi = low; midi <= high; midi++)
+          if (pitchClasses.has(midi % 12)) expected.push(midi);
+        const midis = keys.notes.map((n) => n.midi);
+        if (
+          keys.window.start !== low ||
+          keys.window.end !== high ||
+          midis.join() !== expected.join() ||
+          !neck.notes.every((n) => midis.includes(n.midi))
+        )
+          problems.push(`${label} @${start}`);
       }
     });
+    expect(problems).toEqual([]);
+  }, 60_000);
+
+  it('fills the gaps a box leaves: C major at frets 6–9 lacks G3 and C4, the keyboard has them', () => {
+    const c = new MusicalKey(0, 'major').chords[0];
+    const box = ArpeggioShape.forChord(c, 6);
+    expect(box.notes.map((n) => pitchName(n))).toEqual(['C3', 'E3', 'E4', 'G4', 'C5']);
+    const keys = KeyboardShape.forNeck(box);
+    expect(keys.notes.map((n) => pitchName(n))).toEqual(['C3', 'E3', 'G3', 'C4', 'E4', 'G4', 'C5']);
+    const up = KeyboardSequence.build(keys, pattern('ascending'), 'eighth');
+    expect(up.events.slice(0, 7).map((e) => pitchName(e.note))).toEqual([
+      'C3',
+      'E3',
+      'G3',
+      'C4',
+      'E4',
+      'G4',
+      'C5',
+    ]);
   });
 
   it('reaches down to the open low E, so no box falls off the keys', () => {
@@ -198,10 +223,10 @@ describe('the keyboard and the neck share one position', () => {
     expect(KeyboardShape.forNeck(ArpeggioShape.forChord(c, 1)).notes[0].midi).toBe(40); // open E2
   });
 
-  it('plays a pattern note for note as the neck does', () => {
+  it('plays a pattern note for note as the neck does wherever the box has no gaps', () => {
     const c = new MusicalKey(0, 'major').chords[0];
     for (const p of patternsFor('keyboard'))
-      for (const start of [1, 5, 12, 19]) {
+      for (const start of [1, 5]) {
         const neck = ArpeggioShape.forChord(c, start);
         const onNeck = ArpeggioSequence.build(neck, p, 'eighth').events.map((e) => e.note.midi);
         const onKeys = KeyboardSequence.build(KeyboardShape.forNeck(neck), p, 'eighth').events.map(
@@ -211,16 +236,18 @@ describe('the keyboard and the neck share one position', () => {
       }
   });
 
-  it('follows the neck’s plan through a progression, step for step', () => {
+  it('follows the neck’s plan through a progression, step for step, in the same ranges', () => {
     const key = new MusicalKey(7, 'minor');
     for (const extension of ['triads', 'sevenths'] as const)
       for (const progression of Progression.forKey(key, extension)) {
         const plan = ProgressionPlan.build(progression, pattern('up-down'), 'eighth');
         const keys = KeyboardPlan.forNeck(plan, pattern('up-down'), 'eighth');
-        expect(keys.sequence.events.map((e) => e.note.midi)).toEqual(
-          plan.sequence.events.map((e) => e.note.midi),
-        );
         expect(keys.steps.map((s) => s.chord)).toEqual(plan.steps.map((s) => s.chord));
+        keys.steps.forEach((step, i) => {
+          const box = plan.steps[i].shape.notes;
+          expect(step.shape.window.start).toBe(box[0].midi);
+          expect(step.shape.window.end).toBe(box[box.length - 1].midi);
+        });
       }
   });
 });

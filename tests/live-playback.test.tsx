@@ -105,16 +105,20 @@ describe('playing through changes', () => {
     expect(pitchClasses(0)).toEqual(new Set([0, 4, 7]));
   });
 
-  it('keeps playing, on the beat, when the chord changes', async () => {
+  it('keeps playing when the chord changes, finishing the pattern before it does', async () => {
     await start();
     await wait(1000);
     fireEvent.click(screen.getAllByRole('button', { name: /^ii/ })[0]);
     const changed = now();
-    await wait(2500);
+    await wait(4000);
     expect(playButton().textContent).toBe('Stop');
     expect(stopsSinceStart()).toBe(0);
-    // D minor: D, F and A. Allow the beat the change waits for, then it is all the new chord.
-    expect(pitchClasses(changed + 1)).toEqual(new Set([2, 5, 9]));
+    // The C major pattern (8 eighth notes at 100 bpm: 2.4 s, begun about 1 s before the click)
+    // plays to its end; from then on it is all D minor: D, F and A.
+    const between = (from: number, to: number) =>
+      new Set(audio.plucks.filter((p) => p.time > from && p.time < to).map((p) => p.midi % 12));
+    expect(between(changed, changed + 1.3)).toEqual(new Set([0, 4, 7]));
+    expect(pitchClasses(changed + 1.6)).toEqual(new Set([2, 5, 9]));
   });
 
   it('keeps playing when the pattern, rhythm, tempo, position, key, mode, and extension change', async () => {

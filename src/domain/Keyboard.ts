@@ -102,18 +102,18 @@ export class KeyboardShape {
   }
 
   /**
-   * The same notes as a box on the neck, pitch for pitch: the keyboard and the neck share one
-   * position, so whatever the neck holds (from E2 up) the keyboard plays, and the other way round.
-   * The range runs from the box's lowest note to its highest.
+   * The keyboard's side of a box on the neck: the keyboard and the neck share one position, so
+   * the range runs from the box's lowest note to its highest (a C4 on one is a C4 on the other).
+   * Inside it the keyboard has every chord tone, so it holds all the box's notes and fills the
+   * gaps a box can have: frets 6–9 for C major, for example, miss G3 and C4, which sit at the 5th
+   * fret just outside it, but a piano has no reason to skip them.
    */
   static forNeck(shape: ArpeggioShape): KeyboardShape {
-    const notes = shape.notes.map((note) => new KeyNote(note.midi, note.tone));
+    const { notes } = shape;
     if (notes.length === 0) throw new Error(`The box holds no notes of ${shape.chord.name}`);
     const low = notes[0].midi;
     const high = notes[notes.length - 1].midi;
-    if (low < keyboardRange.low || high > keyboardRange.high)
-      throw new Error(`Off the keyboard: ${low}–${high}`);
-    return new KeyboardShape(shape.chord, new KeyWindow(low, high - low + 1), notes);
+    return KeyboardShape.forChord(shape.chord, low, high - low + 1);
   }
 
   has(note: { midi: number }): boolean {
