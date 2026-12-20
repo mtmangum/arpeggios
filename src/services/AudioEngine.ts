@@ -40,6 +40,9 @@ export const heldNoteSeconds = 0.9;
 export const organReleaseSeconds = 0.06;
 /** How long the piano's damper takes to stop a recorded note once its ring time is up. */
 export const damperSeconds = 0.4;
+/** A damped guitar note rings this long past its end, then fades over `muteSeconds`. */
+export const letRingSeconds = 0.06;
+export const muteSeconds = 0.08;
 /** How long Play and a click wait for a sound's recordings before using its synth instead. */
 export const sampleWaitMs = 4000;
 /**
@@ -288,6 +291,12 @@ export class AudioEngine implements NoteAudio {
       gain.gain.setValueAtTime(voiceGain, end);
       gain.gain.linearRampToValueAtTime(0, end + damperSeconds);
       source.stop(end + damperSeconds + 0.01);
+    } else if (recorded && isGuitarVoice(sound) && sound.damped) {
+      // The string is muted as the note ends, just after the next one sounds.
+      const end = time + (duration ?? heldNoteSeconds) + letRingSeconds;
+      gain.gain.setValueAtTime(voiceGain, end);
+      gain.gain.linearRampToValueAtTime(0, end + muteSeconds);
+      source.stop(end + muteSeconds + 0.01);
     }
   }
 

@@ -141,10 +141,16 @@ describe('share URL', () => {
   });
 
   it('leaves the visitor’s own theme when a link has none, or a theme that does not exist', () => {
-    expect(parseShareState('', 'graphite').theme).toBe('graphite');
+    expect(parseShareState('', 'dark').theme).toBe('dark');
     expect(parseShareState('?bpm=90', 'light').theme).toBe('light');
     expect(parseShareState('?theme=neon', 'light').theme).toBe('light');
     expect(parseShareState('?theme=dark', 'light').theme).toBe('dark');
+  });
+
+  it('opens a link to a retired theme (all of them dark) in Dark', () => {
+    expect(themeOptions.map((option) => option.value)).toEqual(['light', 'dark']);
+    for (const old of ['slate-blue', 'warm-amber', 'soft-violet', 'graphite'])
+      expect(parseShareState(`?theme=${old}`, 'light').theme).toBe('dark');
   });
 
   it('asks for playback with play=yes, and treats play=no as the default', () => {

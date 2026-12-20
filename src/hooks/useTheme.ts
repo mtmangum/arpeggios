@@ -1,13 +1,13 @@
 import { useLayoutEffect, useState } from 'react';
-import { defaultTheme, isThemePreference, type ThemePreference } from '../config/themes';
+import { defaultTheme, readTheme, type ThemePreference } from '../config/themes';
 
 const storageKey = 'arpeggio-atlas-theme';
 
 /** The theme this browser last chose, or the default. */
 export function readStoredTheme(): ThemePreference {
   try {
-    const stored = localStorage.getItem(storageKey);
-    if (isThemePreference(stored)) return stored;
+    const stored = readTheme(localStorage.getItem(storageKey));
+    if (stored) return stored;
   } catch {
     /* The theme still works when browser storage is disabled. */
   }

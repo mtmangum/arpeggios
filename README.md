@@ -35,12 +35,12 @@ Open the local URL printed by Vite, normally http://127.0.0.1:5173/.
 - A full-neck fretboard in standard tuning, 22 frets, with every place a chord tone sounds. Tones are colored and labeled by role: root, 3rd, 5th, and 7th.
 - Arpeggio boxes: a four-fret position window highlighted on the neck, with the other notes dimmed. Choose a preset range (0–4 through 19–22) or click any fret to start a box there. Hovering previews the box. Every box holds every chord tone.
 - Eight patterns as data. Up the box: ascending, descending, up and down, broken 1-5-3-5, and groups of three. By string: Travis picking, p-i-m-a fingerpicking, and sweeps, which care which string each note is on. Play them in quarter notes, 8ths, triplets, or 16ths at 40–220 BPM, shown as ASCII tab.
-- A plucked-string synthesizer (Karplus-Strong) loops the pattern until stopped, and the note that is sounding lights up on the fretboard. Notes are scheduled on the audio clock, so rhythm stays steady, and the page says so if the browser blocks audio.
+- Recorded guitar, piano and organ notes (and a synth) loop the pattern until stopped, and the note that is sounding lights up on the fretboard. Notes are scheduled on the audio clock, so rhythm stays steady, and the page says so if the browser blocks audio.
 - Playback carries on while you experiment: change the chord, key, mode, position, pattern, rhythm, or tempo and the new line takes over on the next beat, with no stop and start.
 - Progression mode: pick a progression and each chord gets a bar of the pattern, in boxes chosen to keep your hand close, including the move from the last chord back to the first. The neck follows the chord that is sounding, and in a ii–V–I the 7th-to-3rd resolutions are listed and ringed.
-- Clickable theme swatches for Light, green, Slate blue, Warm amber, Soft violet, and Graphite palettes, with a saved preference.
+- Light and Dark themes, with a saved preference.
 - Responsive layout, keyboard-operable controls and box select, visible focus, and accessible fretboard labels.
-- Local audio synthesis with no audio files, font CDN requests, API keys, backend, or account required.
+- Recordings ship with the app (credited in `licenses/samples.md`); no font CDN requests, API keys, backend, or account required.
 
 ## Architecture
 

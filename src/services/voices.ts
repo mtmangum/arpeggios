@@ -28,6 +28,12 @@ export interface GuitarVoice {
   readonly samples: SampleSetId;
   /** Gain for the recordings, which are much quieter than the synth. */
   readonly recordedLevel: number;
+  /**
+   * Whether a recorded note is damped at the end of its length, as a player mutes the string
+   * before the next note. A driven guitar needs it: left to ring, every note of a pattern piles
+   * up under the distortion into a mush. A clean one rings on.
+   */
+  readonly damped: boolean;
 }
 
 export const guitarVoices: readonly GuitarVoice[] = [
@@ -40,6 +46,7 @@ export const guitarVoices: readonly GuitarVoice[] = [
     level: 1,
     samples: 'guitar-clean',
     recordedLevel: 4,
+    damped: false,
   },
   {
     // Palm muting: the string is damped almost at once and the pick sounds duller.
@@ -51,6 +58,7 @@ export const guitarVoices: readonly GuitarVoice[] = [
     level: 1,
     samples: 'guitar-muted',
     recordedLevel: 4.5,
+    damped: false,
   },
   {
     id: 'overdrive',
@@ -61,6 +69,7 @@ export const guitarVoices: readonly GuitarVoice[] = [
     level: 0.7,
     samples: 'guitar-overdrive',
     recordedLevel: 2,
+    damped: true,
   },
   {
     id: 'distortion',
@@ -71,6 +80,7 @@ export const guitarVoices: readonly GuitarVoice[] = [
     level: 0.45,
     samples: 'guitar-distortion',
     recordedLevel: 1.8,
+    damped: true,
   },
 ];
 

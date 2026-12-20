@@ -8,7 +8,7 @@ import {
   type Subdivision,
 } from '../domain';
 import { MusicalKey, type Extension, type Mode } from '../theory';
-import { defaultTheme, themeOptions, type ThemePreference } from './themes';
+import { defaultTheme, readTheme, type ThemePreference } from './themes';
 import { defaultVoiceFor, delayDivisions, maxFeedback, voicesFor } from '../services';
 
 /**
@@ -133,11 +133,7 @@ export function parseShareState(
         q.get('sound'),
         voicesFor(instrument).map((voice) => voice.id),
       ) ?? defaultVoiceFor(instrument).id,
-    theme:
-      oneOf(
-        q.get('theme'),
-        themeOptions.map((option) => option.value),
-      ) ?? fallbackTheme,
+    theme: readTheme(q.get('theme')) ?? fallbackTheme,
     play: q.get('play') === 'yes',
     delay: {
       enabled: q.get('delay') === 'yes',

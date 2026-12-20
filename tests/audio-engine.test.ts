@@ -4,6 +4,8 @@ import {
   heldNoteSeconds,
   idleContextMs,
   damperSeconds,
+  letRingSeconds,
+  muteSeconds,
   organReleaseSeconds,
   notesOf,
   sampleSets,
@@ -511,6 +513,27 @@ describe('AudioEngine with recorded sounds', () => {
       const source = fake.sources.at(-1);
       expect(recordingOf(source)).toEqual({ set, midi: 39 });
       expect(source.playbackRate.value).toBeCloseTo(2 ** (1 / 12), 12);
+    }
+  });
+
+  it('mutes a driven guitar note as it ends, but lets a clean one ring', async () => {
+    const engine = await ready(loadedBank());
+    for (const id of ['overdrive', 'distortion']) {
+      engine.setVoice(soundById(id));
+      engine.pluck(52, 6, 0.25);
+      const source = fake.sources.at(-1);
+      expect(source.stop).toHaveBeenCalledWith(
+        expect.closeTo(6 + 0.25 + letRingSeconds + muteSeconds + 0.01, 6),
+      );
+      engine.pluck(52, 7); // a click: held briefly
+      expect(fake.sources.at(-1).stop).toHaveBeenCalledWith(
+        expect.closeTo(7 + heldNoteSeconds + letRingSeconds + muteSeconds + 0.01, 6),
+      );
+    }
+    for (const id of ['clean', 'muted']) {
+      engine.setVoice(soundById(id));
+      engine.pluck(52, 8, 0.25);
+      expect(fake.sources.at(-1).stop).not.toHaveBeenCalled();
     }
   });
 

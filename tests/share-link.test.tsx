@@ -261,43 +261,54 @@ describe('theme in a link', () => {
   });
 
   it('opens in the theme the link asks for, without saving it as the visitor’s own', () => {
-    localStorage.setItem('arpeggio-atlas-theme', 'graphite');
+    localStorage.setItem('arpeggio-atlas-theme', 'dark');
     open('?theme=light');
     expect(theme()).toBe('light');
-    expect(localStorage.getItem('arpeggio-atlas-theme')).toBe('graphite');
+    expect(localStorage.getItem('arpeggio-atlas-theme')).toBe('dark');
   });
 
   it('keeps the visitor’s own theme when the link has none', () => {
+    localStorage.setItem('arpeggio-atlas-theme', 'light');
+    open('?key=2');
+    expect(theme()).toBe('light');
+  });
+
+  it('opens in Dark for a visitor who had saved one of the retired dark themes', () => {
     localStorage.setItem('arpeggio-atlas-theme', 'warm-amber');
     open('?key=2');
-    expect(theme()).toBe('warm-amber');
+    expect(theme()).toBe('dark');
   });
 
   it('uses the default theme for a first visit without one in the link', () => {
     open('');
-    expect(theme()).toBe('slate-blue');
+    expect(theme()).toBe('dark');
     expect(window.location.search).toBe('');
   });
 
   it('puts the chosen theme in the address, saves it, and takes it out for the default', async () => {
     open('');
-    fireEvent.click(button('Light'));
+    const toggle = button('Dark theme');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(toggle);
     await settle();
+    expect(theme()).toBe('light');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(window.location.search).toBe('?theme=light');
     expect(localStorage.getItem('arpeggio-atlas-theme')).toBe('light');
-    fireEvent.click(button('Slate blue'));
+    fireEvent.click(toggle);
     await settle();
+    expect(theme()).toBe('dark');
     expect(window.location.search).toBe('');
   });
 
   it('carries the theme in the copied link', async () => {
-    open('?theme=soft-violet&key=3');
+    open('?theme=light&key=3');
     const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     fireEvent.click(button('Copy link'));
     await wait(0);
     expect(writeText).toHaveBeenCalledWith(
-      `${window.location.origin}${window.location.pathname}?key=3&theme=soft-violet`,
+      `${window.location.origin}${window.location.pathname}?key=3&theme=light`,
     );
     Reflect.deleteProperty(navigator, 'clipboard');
   });

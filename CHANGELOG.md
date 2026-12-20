@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [0.18.0] - 2026-12-20
+
+### Changed
+
+- Two colour themes instead of six, switched with one sun/moon toggle in the header: Light (white and green) and Dark (the former Slate blue), which is the default. A saved choice or a link naming one of the removed themes, all of them dark, opens in Dark.
+
+### Fixed
+
+- Overdrive and Distortion no longer blur into a mush: each note is muted as it ends, as a player mutes the string, instead of ringing on under the next ones.
+
 ## [0.17.0] - 2026-12-20
 
 ### Changed
