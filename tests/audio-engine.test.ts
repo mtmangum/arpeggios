@@ -3,8 +3,13 @@ import {
   AudioEngine,
   heldNoteSeconds,
   idleContextMs,
+  damperSeconds,
   organReleaseSeconds,
+  sampledNotes,
+  sampleWaitMs,
   soundById,
+  type SampleSetId,
+  type SampleSource,
 } from '../src/services';
 
 function fakeNode() {
@@ -53,7 +58,14 @@ function installFakeAudioContext() {
       return buffer;
     });
     createBufferSource = vi.fn(() => {
-      const source = { ...fakeNode(), buffer: null, start: vi.fn(), stop: vi.fn(), onended: null };
+      const source = {
+        ...fakeNode(),
+        buffer: null,
+        playbackRate: { value: 1 },
+        start: vi.fn(),
+        stop: vi.fn(),
+        onended: null,
+      };
       sources.push(source);
       return source;
     });
@@ -100,9 +112,23 @@ function installFakeAudioContext() {
 
 let fake: ReturnType<typeof installFakeAudioContext>;
 
+/** A sample bank with nothing loaded and nothing to load: every sound uses its synth. */
+const emptyBank: SampleSource = {
+  get: () => undefined,
+  load: () => Promise.reject(new Error('no recordings in tests')),
+};
+
+/** A bank holding a recording for every sampled note of every set, each a recognisable object. */
+function loadedBank() {
+  const recordings = (set: SampleSetId) =>
+    new Map(sampledNotes.map((midi) => [midi, { set, midi } as unknown as AudioBuffer]));
+  const sets = { piano: recordings('piano'), organ: recordings('organ') };
+  return { get: (set: SampleSetId) => sets[set], load: vi.fn(() => Promise.resolve()) };
+}
+
 /** Prepares an engine, then forgets the silent unlock note so tests see only the notes they play. */
-async function ready() {
-  const engine = new AudioEngine();
+async function ready(bank: SampleSource = emptyBank) {
+  const engine = new AudioEngine(bank);
   await engine.prepare();
   fake.sources.length = 0;
   fake.buffers.length = 0;
@@ -116,7 +142,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('AudioEngine.ensure', () => {
   it('starts a context when there is none, as prepare does', async () => {
-    const engine = new AudioEngine();
+    const engine = new AudioEngine(emptyBank);
     await engine.ensure();
     expect(fake.contexts).toHaveLength(1);
     expect(engine.currentTime).toBe(5);
@@ -176,7 +202,7 @@ describe('AudioEngine.ensure', () => {
 
 describe('AudioEngine', () => {
   it('has no clock until prepared, and refuses to pluck', async () => {
-    const engine = new AudioEngine();
+    const engine = new AudioEngine(emptyBank);
     expect(engine.currentTime).toBe(0);
     expect(() => engine.pluck(60, 1)).toThrow('Audio is not ready');
     await engine.prepare();
@@ -284,7 +310,7 @@ describe('AudioEngine', () => {
   });
 
   it('reads the output level from a passive tap on the compressor, ignoring anything not a number', async () => {
-    const engine = new AudioEngine();
+    const engine = new AudioEngine(emptyBank);
     expect(engine.outputLevel()).toBe(0); // no audio yet
     await engine.prepare();
     const [analyser] = fake.analysers;
@@ -318,7 +344,7 @@ describe('AudioEngine', () => {
   });
 
   it('unlocks audio inside the gesture, before anything has been awaited', () => {
-    const engine = new AudioEngine();
+    const engine = new AudioEngine(emptyBank);
     const pending = engine.prepare();
     // Safari needs the silent note started synchronously within the click.
     expect(fake.sources).toHaveLength(1);
@@ -329,7 +355,7 @@ describe('AudioEngine', () => {
   it('reports blocked audio instead of staying silent', async () => {
     vi.useFakeTimers();
     fake.setState('suspended');
-    const engine = new AudioEngine();
+    const engine = new AudioEngine(emptyBank);
     const result = expect(engine.prepare()).rejects.toThrow('blocking audio (suspended)');
     await vi.advanceTimersByTimeAsync(400);
     await result;
@@ -340,7 +366,7 @@ describe('AudioEngine', () => {
     const Context = (globalThis as any).AudioContext;
     vi.stubGlobal('AudioContext', undefined);
     vi.stubGlobal('webkitAudioContext', Context);
-    const engine = new AudioEngine();
+    const engine = new AudioEngine(emptyBank);
     await expect(engine.prepare()).resolves.toBeUndefined();
   });
 
@@ -351,7 +377,7 @@ describe('AudioEngine', () => {
   });
 
   it('starts every Play on a fresh context and closes the one before, so a stuck one cannot linger', async () => {
-    const engine = new AudioEngine();
+    const engine = new AudioEngine(emptyBank);
     await engine.prepare();
     await engine.prepare();
     await engine.prepare();
@@ -394,5 +420,105 @@ describe('AudioEngine', () => {
 
   it('stopping before it was ever prepared is harmless', () => {
     expect(() => new AudioEngine().stop()).not.toThrow();
+  });
+});
+
+describe('AudioEngine with recorded sounds', () => {
+  const recordingOf = (source: any) => source.buffer as { set: string; midi: number };
+
+  it('plays the nearest recording, sped up or slowed to the note, instead of the synth', async () => {
+    const engine = await ready(loadedBank());
+    engine.setVoice(soundById('grand'));
+    engine.pluck(60, 5.5);
+    engine.pluck(64, 6);
+    expect(fake.buffers).toHaveLength(0); // nothing synthesised
+    expect(recordingOf(fake.sources[0])).toEqual({ set: 'piano', midi: 60 });
+    expect(fake.sources[0].playbackRate.value).toBe(1);
+    expect(recordingOf(fake.sources[1])).toEqual({ set: 'piano', midi: 63 });
+    expect(fake.sources[1].playbackRate.value).toBeCloseTo(2 ** (1 / 12), 12);
+  });
+
+  it('drops the piano damper after the ring time, or after a longer note', async () => {
+    const engine = await ready(loadedBank());
+    const grand = soundById('grand') as { ringSeconds: number };
+    engine.setVoice(soundById('grand'));
+    engine.pluck(60, 5.5, 0.25);
+    engine.pluck(60, 6, 10);
+    const [short, long] = fake.sources;
+    expect(short.stop).toHaveBeenCalledWith(
+      expect.closeTo(5.5 + grand.ringSeconds + damperSeconds + 0.01, 6),
+    );
+    expect(long.stop).toHaveBeenCalledWith(expect.closeTo(6 + 10 + damperSeconds + 0.01, 6));
+  });
+
+  it('holds a synth note for its length, then fades over the voice’s own release', async () => {
+    const engine = await ready();
+    const sound = soundById('synth') as { releaseSeconds: number };
+    engine.setVoice(soundById('synth'));
+    engine.pluck(60, 5.5, 0.5);
+    const source = fake.sources.at(-1);
+    const gain = source.connect.mock.calls[0][0];
+    expect(source.stop).toHaveBeenCalledWith(expect.closeTo(6 + sound.releaseSeconds + 0.01, 6));
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+      0,
+      expect.closeTo(6 + sound.releaseSeconds, 6),
+    );
+  });
+
+  it('holds a recorded organ note for its length, from the organ recordings', async () => {
+    const engine = await ready(loadedBank());
+    engine.setVoice(soundById('organ'));
+    engine.pluck(60, 5.5, 0.5);
+    expect(recordingOf(fake.sources[0])).toEqual({ set: 'organ', midi: 60 });
+    expect(fake.sources[0].stop).toHaveBeenCalledWith(
+      expect.closeTo(6 + organReleaseSeconds + 0.01, 6),
+    );
+  });
+
+  it('uses the synth while the recordings are not there, and lets the note ring', async () => {
+    const engine = await ready();
+    engine.setVoice(soundById('grand'));
+    engine.pluck(60, 5.5, 0.25);
+    expect(fake.buffers).toHaveLength(1);
+    expect(fake.sources[0].stop).not.toHaveBeenCalled();
+  });
+
+  it('starts loading a sound’s recordings as soon as it is chosen, and only for sampled sounds', async () => {
+    const bank = loadedBank();
+    const engine = new AudioEngine(bank);
+    engine.setVoice(soundById('distortion'));
+    expect(bank.load).not.toHaveBeenCalled();
+    engine.setVoice(soundById('organ'));
+    expect(bank.load).toHaveBeenCalledWith('organ');
+  });
+
+  it('waits on Play for the recordings, but not for ever', async () => {
+    let finish = () => {};
+    const pending: SampleSource = {
+      get: () => undefined,
+      load: () => new Promise<void>((resolve) => (finish = resolve)),
+    };
+    const engine = new AudioEngine(pending);
+    engine.setVoice(soundById('grand'));
+    let done = false;
+    void engine.prepare().then(() => (done = true));
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(done).toBe(false);
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(done).toBe(true);
+
+    vi.useFakeTimers();
+    const stuck: SampleSource = { get: () => undefined, load: () => new Promise<void>(() => {}) };
+    const slow = new AudioEngine(stuck);
+    slow.setVoice(soundById('grand'));
+    let ready = false;
+    void slow.prepare().then(() => (ready = true));
+    await vi.advanceTimersByTimeAsync(sampleWaitMs - 100);
+    expect(ready).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(ready).toBe(true);
+    vi.useRealTimers();
   });
 });

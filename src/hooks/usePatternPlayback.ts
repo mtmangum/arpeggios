@@ -60,7 +60,11 @@ export interface PatternPlayback {
    * the other buttons stay quiet over the music, and it never starts or stops a loop. If the browser
    * will not play audio it sets `error`, as Play does.
    */
-  sound: (midis: readonly number[]) => void;
+  /**
+   * Sounds notes now, outside the loop. Quiet while a loop is playing, unless `overLoop` (a key
+   * pressed on the keyboard, which is playing along rather than choosing something).
+   */
+  sound: (midis: readonly number[], options?: { overLoop?: boolean }) => void;
   play: (sequence: TimedSequence, bpm: number) => void;
   /**
    * Swaps what is playing without stopping: the change takes hold on the next beat and the loop
@@ -129,9 +133,9 @@ export function usePatternPlayback(
   );
 
   const sound = useCallback(
-    (midis: readonly number[]) => {
+    (midis: readonly number[], { overLoop = false }: { overLoop?: boolean } = {}) => {
       // `current` is set from Play until Stop, so this is the loop's state without waiting for a render.
-      if (midis.length === 0 || !audio.ensure || current.current) return;
+      if (midis.length === 0 || !audio.ensure || (current.current && !overLoop)) return;
       audio
         .ensure()
         .then(() => {

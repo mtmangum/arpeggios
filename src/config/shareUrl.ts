@@ -169,14 +169,12 @@ export function shareQuery(state: ShareState): string {
   set('chords', state.extension, d.extension);
   if (state.view === 'chord') {
     set('degree', state.degree + 1, d.degree + 1);
-    // Boxes are the guitar's; the keyboard has no choice of range yet.
-    if (state.instrument === 'guitar') {
-      if (state.position !== 'all') q.set('box', String(state.position));
-      else set('from', state.lastBox, d.lastBox);
-    }
+    // The keyboard plays the neck's box too, so the position is kept for either instrument.
+    if (state.position !== 'all') q.set('box', String(state.position));
+    else set('from', state.lastBox, d.lastBox);
   } else {
     set('progression', state.progressionIndex + 1, d.progressionIndex + 1);
-    if (state.area !== null && state.instrument === 'guitar') q.set('area', String(state.area));
+    if (state.area !== null) q.set('area', String(state.area));
     set('step', state.focusStep + 1, d.focusStep + 1);
   }
   set('pattern', state.patternId, d.patternId);

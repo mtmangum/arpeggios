@@ -1,8 +1,10 @@
 import type { Chord, Progression } from '../theory';
 import { arpeggioPatterns, type ArpeggioPattern, type Subdivision } from './ArpeggioPattern';
 import { joinParts, timedEvents, type SequenceEvent, type TimedSequence } from './ArpeggioSequence';
+import type { ArpeggioShape } from './ArpeggioShape';
 import { Fretboard, type ChordRole, type ChordTone, type SoundingNote } from './Fretboard';
 import { ladderRun } from './LadderRun';
+import type { ProgressionPlan } from './ProgressionPlan';
 
 /** Which instrument the page shows and plays. */
 export type Instrument = 'guitar' | 'keyboard';
@@ -26,8 +28,11 @@ export class KeyNote implements SoundingNote {
   ) {}
 }
 
-/** The keys drawn: C3 to B6 (MIDI 48 to 95; middle C, C4, is 60). */
-export const keyboardRange = { low: 48, high: 95 } as const;
+/**
+ * The keys drawn: C2 to B6 (MIDI 36 to 95; middle C, C4, is 60). Low enough for every note a
+ * guitar's neck holds, from the open low E (E2) up.
+ */
+export const keyboardRange = { low: 36, high: 95 } as const;
 /** Keys in one hand range: two octaves, so an arpeggio climbs twice through the chord. */
 export const keyboardSpan = 24;
 
@@ -94,6 +99,21 @@ export class KeyboardShape {
       if (tone) notes.push(new KeyNote(midi, tone));
     }
     return new KeyboardShape(chord, window, notes);
+  }
+
+  /**
+   * The same notes as a box on the neck, pitch for pitch: the keyboard and the neck share one
+   * position, so whatever the neck holds (from E2 up) the keyboard plays, and the other way round.
+   * The range runs from the box's lowest note to its highest.
+   */
+  static forNeck(shape: ArpeggioShape): KeyboardShape {
+    const notes = shape.notes.map((note) => new KeyNote(note.midi, note.tone));
+    if (notes.length === 0) throw new Error(`The box holds no notes of ${shape.chord.name}`);
+    const low = notes[0].midi;
+    const high = notes[notes.length - 1].midi;
+    if (low < keyboardRange.low || high > keyboardRange.high)
+      throw new Error(`Off the keyboard: ${low}–${high}`);
+    return new KeyboardShape(shape.chord, new KeyWindow(low, high - low + 1), notes);
   }
 
   has(note: { midi: number }): boolean {
@@ -212,8 +232,13 @@ export class KeyboardProgressionSequence implements TimedSequence {
     return this.steps.map((step) => step.chord.name);
   }
 
+  /** Each chord takes the whole bars its run needs, so the loop is as long as they add up to. */
   get totalBeats(): number {
-    return this.steps.length * this.beatsPerChord;
+    const last = this.events[this.events.length - 1];
+    return last
+      ? Math.ceil((last.startBeat + last.durationBeats) / this.beatsPerChord - 1e-9) *
+          this.beatsPerChord
+      : 0;
   }
 
   durationSeconds(bpm: number): number {
@@ -255,6 +280,25 @@ export class KeyboardPlan {
       return { chord, shape, sequence };
     });
     return new KeyboardPlan(progression, steps, beatsPerChord);
+  }
+
+  /**
+   * The keyboard's side of a plan for the neck: every chord on the very notes of its box, so the
+   * two instruments play the same pitches step for step.
+   */
+  static forNeck(
+    plan: ProgressionPlan,
+    pattern: ArpeggioPattern,
+    subdivision: Subdivision,
+  ): KeyboardPlan {
+    const steps = plan.steps.map((step): KeyboardStep => {
+      const shape = KeyboardShape.forNeck(step.shape);
+      const sequence = KeyboardSequence.build(shape, pattern, subdivision, plan.beatsPerChord);
+      if (sequence.events.length === 0)
+        throw new Error(`The pattern does not fit ${step.chord.name} on the keyboard`);
+      return { chord: step.chord, shape, sequence };
+    });
+    return new KeyboardPlan(plan.progression, steps, plan.beatsPerChord);
   }
 
   /** Semitones the range moves from the chord before (the last, for the first chord). */

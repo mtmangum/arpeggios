@@ -1,9 +1,19 @@
 import type { NoteAudio } from './NoteAudio';
 import { renderOrgan } from './organSynth';
+import { renderSynth } from './synthVoice';
 import { renderPiano } from './pianoSynth';
 import { renderPluck } from './pluckSynth';
+import { nearestSample, sampleBank, type SampleSource } from './sampleBank';
 import { maxDelaySeconds, type DelaySettings } from './delay';
-import { defaultVoice, distortionCurve, isOrganVoice, isPianoVoice, type Voice } from './voices';
+import {
+  defaultVoice,
+  distortionCurve,
+  isOrganVoice,
+  isSynthVoice,
+  isPianoVoice,
+  samplesOf,
+  type Voice,
+} from './voices';
 
 /** The echo effect: a tap off the compressor, delayed, filtered, fed back, and mixed in. */
 interface DelayBus {
@@ -27,6 +37,10 @@ const fadeOutSeconds = 0.03;
 /** How long a held sound (the organ) lasts when played without a length, and how it lets go. */
 export const heldNoteSeconds = 0.9;
 export const organReleaseSeconds = 0.06;
+/** How long the piano's damper takes to stop a recorded note once its ring time is up. */
+export const damperSeconds = 0.4;
+/** How long Play and a click wait for a sound's recordings before using its synth instead. */
+export const sampleWaitMs = 4000;
 /**
  * Switching the delay off closes its send over this many echoes, within these bounds in
  * seconds, so the repeats taper away rather than dropping out.
@@ -44,6 +58,8 @@ export const idleContextMs = 5000;
 
 /** Owns browser audio resources; created lazily after a user gesture. */
 export class AudioEngine implements NoteAudio {
+  constructor(private readonly bank: SampleSource = sampleBank) {}
+
   private context?: AudioContext;
   private output?: AudioNode;
   private voices = new Set<PlayingNote>();
@@ -81,6 +97,20 @@ export class AudioEngine implements NoteAudio {
       await new Promise((resolve) => setTimeout(resolve, 50));
     if (context.state !== 'running')
       throw new Error(`the browser is blocking audio (${context.state})`);
+    await this.samplesReady();
+  }
+
+  /**
+   * Waits (a few seconds at most) for the current sound's recordings, so the first notes of a
+   * Play are not the stand-in synth. If they cannot load, the synth plays instead.
+   */
+  private async samplesReady(): Promise<void> {
+    const set = samplesOf(this.voice);
+    if (!set || this.bank.get(set)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, sampleWaitMs)));
+    await Promise.race([this.bank.load(set).catch(() => undefined), timeout]);
+    clearTimeout(timer);
   }
 
   /**
@@ -91,7 +121,7 @@ export class AudioEngine implements NoteAudio {
    */
   async ensure(): Promise<void> {
     const recent = performance.now() - this.lastSound < idleContextMs;
-    if (this.context?.state === 'running' && recent) return;
+    if (this.context?.state === 'running' && recent) return this.samplesReady();
     await this.prepare();
   }
 
@@ -212,6 +242,9 @@ export class AudioEngine implements NoteAudio {
   /** Takes hold on the next note: notes already scheduled or ringing keep the sound they had. */
   setVoice(voice: Voice): void {
     this.voice = voice;
+    // Start fetching its recordings now, so they are usually ready by the time it is played.
+    const set = samplesOf(voice);
+    if (set) void this.bank.load(set).catch(() => undefined);
   }
 
   pluck(midi: number, time: number, duration?: number): void {
@@ -220,7 +253,11 @@ export class AudioEngine implements NoteAudio {
     this.lastSound = performance.now();
     const sound = this.voice;
     const source = context.createBufferSource();
-    source.buffer = this.buffer(context, sound, midi);
+    const recorded = this.recording(sound, midi);
+    if (recorded) {
+      source.buffer = recorded.buffer;
+      source.playbackRate.value = recorded.rate;
+    } else source.buffer = this.buffer(context, sound, midi);
     const gain = context.createGain();
     gain.gain.value = voiceGain;
     source.connect(gain).connect(this.destination(context, sound));
@@ -234,12 +271,30 @@ export class AudioEngine implements NoteAudio {
     source.start(time);
     // A held sound stops when its note does, with a short release; a plucked or struck one rings
     // on by itself. A note played outside a pattern (a click) is held briefly.
-    if (isOrganVoice(sound)) {
+    if (isOrganVoice(sound) || isSynthVoice(sound)) {
       const end = time + (duration ?? heldNoteSeconds);
+      const release = isSynthVoice(sound) ? sound.releaseSeconds : organReleaseSeconds;
       gain.gain.setValueAtTime(voiceGain, end);
-      gain.gain.linearRampToValueAtTime(0, end + organReleaseSeconds);
-      source.stop(end + organReleaseSeconds + 0.01);
+      gain.gain.linearRampToValueAtTime(0, end + release);
+      source.stop(end + release + 0.01);
+    } else if (recorded && isPianoVoice(sound)) {
+      // A recorded piano note rings for many seconds; the damper falls after its ring time, so a
+      // pattern does not pile up into a wash.
+      const end = time + Math.max(duration ?? 0, sound.ringSeconds);
+      gain.gain.setValueAtTime(voiceGain, end);
+      gain.gain.linearRampToValueAtTime(0, end + damperSeconds);
+      source.stop(end + damperSeconds + 0.01);
     }
+  }
+
+  /** The recorded note for a sound, once its recordings have loaded. */
+  private recording(voice: Voice, midi: number): { buffer: AudioBuffer; rate: number } | undefined {
+    const set = samplesOf(voice);
+    const notes = set ? this.bank.get(set) : undefined;
+    if (!notes) return undefined;
+    const { sample, rate } = nearestSample([...notes.keys()], midi);
+    const buffer = notes.get(sample);
+    return buffer ? { buffer, rate } : undefined;
   }
 
   stop(): void {
@@ -285,21 +340,26 @@ export class AudioEngine implements NoteAudio {
    */
   private destination(context: AudioContext, voice: Voice): AudioNode {
     const output = this.output ?? context.destination;
-    if (voice.drive <= 0) return output;
+    const driven = voice.drive > 0;
+    if (!driven && voice.cutoff >= 20000 && voice.level === 1) return output;
     let amp = this.amps.get(voice.id);
     if (!amp) {
-      const shaper = context.createWaveShaper();
-      shaper.curve = distortionCurve(voice.drive);
-      shaper.oversample = '4x';
       const speaker = context.createBiquadFilter();
       speaker.type = 'lowpass';
       speaker.frequency.value = voice.cutoff;
       const level = context.createGain();
       level.gain.value = voice.level;
-      shaper.connect(speaker);
       speaker.connect(level);
       level.connect(output);
-      amp = shaper;
+      amp = speaker;
+      // A clean sound that is only darkened (a filtered sound with no drive) skips the distortion.
+      if (driven) {
+        const shaper = context.createWaveShaper();
+        shaper.curve = distortionCurve(voice.drive);
+        shaper.oversample = '4x';
+        shaper.connect(speaker);
+        amp = shaper;
+      }
       this.amps.set(voice.id, amp);
     }
     return amp;
@@ -314,7 +374,9 @@ export class AudioEngine implements NoteAudio {
         ? renderPiano(midi, context.sampleRate, voice.piano)
         : isOrganVoice(voice)
           ? renderOrgan(midi, context.sampleRate, voice.organ)
-          : renderPluck(midi, context.sampleRate, voice.pluck);
+          : isSynthVoice(voice)
+            ? renderSynth(midi, context.sampleRate, voice.synth)
+            : renderPluck(midi, context.sampleRate, voice.pluck);
       buffer = context.createBuffer(1, samples.length, context.sampleRate);
       buffer.copyToChannel(samples, 0);
       this.buffers.set(key, buffer);

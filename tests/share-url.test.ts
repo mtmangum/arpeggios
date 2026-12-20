@@ -22,6 +22,21 @@ describe('share URL', () => {
     expect(parseShareState('?')).toEqual(defaultShareState);
   });
 
+  it('keeps the neck’s position in a keyboard link, since the keyboard plays the same box', () => {
+    const box = roundTrip({ ...defaultShareState, instrument: 'keyboard', position: 9 });
+    expect(box.instrument).toBe('keyboard');
+    expect(box.position).toBe(9);
+    const from = roundTrip({ ...defaultShareState, instrument: 'keyboard', lastBox: 13 });
+    expect(from.lastBox).toBe(13);
+    const area = roundTrip({
+      ...defaultShareState,
+      instrument: 'keyboard',
+      view: 'progression',
+      area: 5,
+    });
+    expect(area.area).toBe(5);
+  });
+
   it('writes only what differs from the defaults, with readable names', () => {
     const state: ShareState = {
       ...defaultShareState,

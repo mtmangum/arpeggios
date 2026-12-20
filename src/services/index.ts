@@ -6,3 +6,5 @@ export * from './voices';
 export * from './delay';
 export * from './pianoSynth';
 export * from './organSynth';
+export * from './synthVoice';
+export * from './sampleBank';

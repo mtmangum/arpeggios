@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Fretboard, keyboardRange, pitchName, type ChordRole, type KeyboardShape } from '../domain';
 import type { Chord } from '../theory';
 
@@ -57,7 +58,7 @@ export function KeyboardView({
   shape?: KeyboardShape;
   /** The note sounding now. */
   active?: { midi: number } | null;
-  /** Called with a key's pitch when it is clicked. */
+  /** Called with a key's pitch the moment it is pressed (mouse down or touch). */
   onPlayKey?: (midi: number) => void;
 }) {
   const { whiteWidth, whiteHeight, blackHeight, top, labelHeight, dotRadius } = keyGeometry;
@@ -79,13 +80,17 @@ export function KeyboardView({
     })(),
   };
 
+  const [pressed, setPressed] = useState<number | null>(null);
+  const release = () => setPressed(null);
+
   const key = (midi: number, color: 'white' | 'black') => {
     const { x, width: keyWidth } = keyBounds(midi);
     const sounding = active?.midi === midi;
+    const down = pressed === midi;
     return (
       <rect
         key={`key${midi}`}
-        className={`key ${color}${sounding ? ' is-sounding' : ''}`}
+        className={`key ${color}${sounding ? ' is-sounding' : ''}${down ? ' is-pressed' : ''}`}
         data-midi={midi}
         aria-hidden="true"
         x={x}
@@ -93,7 +98,18 @@ export function KeyboardView({
         width={keyWidth}
         height={color === 'white' ? whiteHeight : blackHeight}
         rx={color === 'white' ? 3 : 2}
-        onClick={onPlayKey && (() => onPlayKey(midi))}
+        onPointerDown={
+          onPlayKey &&
+          ((event) => {
+            // Only the main button: a right-click or a second finger is not a key press.
+            if (event.button !== 0) return;
+            setPressed(midi);
+            onPlayKey(midi);
+          })
+        }
+        onPointerUp={release}
+        onPointerLeave={release}
+        onPointerCancel={release}
       />
     );
   };

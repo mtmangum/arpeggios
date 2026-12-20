@@ -26,21 +26,48 @@ function everyProgression(visit: (progression: Progression, label: string) => vo
 
 describe('ArpeggioSequence.build with a bar length', () => {
   const chords = new MusicalKey(0, 'major');
-  it('fills exactly the beats asked for, whatever the box holds', () => {
+  it('plays the whole run, in as many whole bars as it needs, never cut short', () => {
     for (const chord of [...chords.chords, ...chords.seventhChords, ...chords.ninthChords])
       for (const start of [1, 5, 12])
-        for (const option of subdivisions) {
-          const sequence = ArpeggioSequence.build(
-            ArpeggioShape.forChord(chord, start),
-            arpeggioPatterns[0],
-            option.value,
-            4,
-          );
-          if (sequence.events.length === 0) continue;
-          expect(sequence.totalBeats, `${chord.name} ${start} ${option.value}`).toBe(4);
-          const last = sequence.events[sequence.events.length - 1];
-          expect(last.startBeat + last.durationBeats).toBeLessThanOrEqual(4 + 1e-9);
-        }
+        for (const pattern of arpeggioPatterns)
+          for (const option of subdivisions) {
+            const shape = ArpeggioShape.forChord(chord, start);
+            const run = ArpeggioSequence.build(shape, pattern, option.value);
+            const sequence = ArpeggioSequence.build(shape, pattern, option.value, 4);
+            const label = `${chord.name} ${start} ${pattern.id} ${option.value}`;
+            if (run.events.length === 0) {
+              expect(sequence.events, label).toHaveLength(0);
+              continue;
+            }
+            // Whole bars, every step filled, and the run complete before anything repeats.
+            expect(sequence.totalBeats % 4, label).toBe(0);
+            expect(sequence.totalBeats, label).toBeGreaterThanOrEqual(4);
+            expect(sequence.events.length, label).toBe(sequence.totalBeats * option.perBeat);
+            expect(sequence.events.length, label).toBeLessThan(
+              run.events.length + 4 * option.perBeat,
+            );
+            expect(
+              sequence.events.slice(0, run.events.length).map((e) => e.note),
+              label,
+            ).toEqual(run.events.map((e) => e.note));
+          }
+  });
+
+  it('lets up and down come back down, and a ninth chord reach its top, in a progression', () => {
+    const key = new MusicalKey(0, 'major');
+    const upDown = arpeggioPatterns.find((p) => p.id === 'up-down')!;
+    for (const progression of Progression.forKey(key, 'ninths')) {
+      const plan = ProgressionPlan.build(progression, upDown, 'eighth');
+      for (const step of plan.steps) {
+        const run = ArpeggioSequence.build(step.shape, upDown, 'eighth').events.map((e) => e.note);
+        const played = step.sequence.events.map((e) => e.note);
+        expect(played.slice(0, run.length)).toEqual(run);
+        // The highest note of the box is reached, and the line returns to where it began.
+        const top = Math.max(...step.shape.notes.map((n) => n.midi));
+        expect(played.some((n) => n.midi === top)).toBe(true);
+        expect(played[run.length - 1].midi).toBe(run[run.length - 1].midi);
+      }
+    }
   });
 });
 
@@ -56,15 +83,25 @@ describe('ProgressionPlan', () => {
         // Each box holds the whole chord and the line fills its bar.
         const roles = new Set(step.shape.notes.map((n) => n.tone.role));
         expect(roles.size, label).toBe(step.chord.notes.length);
-        expect(step.sequence.totalBeats, label).toBe(4);
+        expect(step.sequence.totalBeats % 4, label).toBe(0);
       });
+      // Each chord's bars follow the last chord's, and the loop is their sum.
+      const starts: number[] = [];
+      let beat = 0;
+      for (const step of plan.steps) {
+        starts.push(beat);
+        beat += step.sequence.totalBeats;
+      }
       const events = plan.sequence.events;
-      expect(plan.sequence.totalBeats, label).toBe(progression.chords.length * 4);
+      expect(plan.sequence.totalBeats, label).toBe(beat);
       events.forEach((event, i) => {
         expect(event.index).toBe(i);
-        expect(event.startBeat, label).toBeGreaterThanOrEqual(event.part * 4);
-        expect(event.startBeat, label).toBeLessThan(event.part * 4 + 4);
+        const span = plan.steps[event.part].sequence.totalBeats;
+        expect(event.startBeat, label).toBeGreaterThanOrEqual(starts[event.part]);
+        expect(event.startBeat, label).toBeLessThan(starts[event.part] + span);
         if (i > 0) expect(event.startBeat).toBeGreaterThanOrEqual(events[i - 1].startBeat);
+        // A bar line starts every bar, not only each chord.
+        expect(plan.sequence.barStarts.has(i), label).toBe(event.startBeat % 4 === 0);
       });
     });
     expect(count).toBe(2 * 12 * extensions.length * 5);

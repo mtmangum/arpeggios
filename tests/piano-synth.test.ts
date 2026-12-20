@@ -14,6 +14,9 @@ import {
   isPianoVoice,
   keyboardVoices,
   renderOrgan,
+  isSynthVoice,
+  renderSynth,
+  keyedSynth,
 } from '../src/services';
 
 const sampleRate = 22050;
@@ -61,32 +64,23 @@ describe('renderPiano', () => {
     expect(decay(60)).toBeLessThan(0.6);
     expect(decay(84)).toBeLessThan(decay(48));
   });
-
-  it('is darker with the soft felt hammer than with the grand', () => {
-    const brightness = (samples: Float32Array) => {
-      let edge = 0;
-      let total = 0;
-      for (let i = 1; i < 8192; i++) {
-        edge += (samples[i] - samples[i - 1]) ** 2;
-        total += samples[i] ** 2;
-      }
-      return edge / total;
-    };
-    const grand = renderPiano(60, sampleRate, pianoVoices[0].piano);
-    const felt = renderPiano(60, sampleRate, pianoVoices[1].piano);
-    expect(brightness(felt)).toBeLessThan(0.8 * brightness(grand));
-  });
 });
 
 describe('keyboard voices', () => {
-  it('offer Grand, Felt and Organ, with the instruments kept apart', () => {
-    expect(pianoVoices.map((v) => v.id)).toEqual(['grand', 'felt']);
-    expect(keyboardVoices.map((v) => v.id)).toEqual(['grand', 'felt', 'organ']);
+  it('offer Grand, Organ and Synth, with the instruments kept apart', () => {
+    expect(pianoVoices.map((v) => v.id)).toEqual(['grand']);
+    expect(keyboardVoices.map((v) => v.id)).toEqual(['grand', 'organ', 'synth']);
+    expect(isSynthVoice(soundById('synth'))).toBe(true);
+    expect(instrumentOf(soundById('synth'))).toBe('keyboard');
+    expect(isSynthVoice(soundById('organ'))).toBe(false);
     expect(defaultVoiceFor('keyboard')).toBe(defaultPianoVoice);
     expect(defaultVoiceFor('guitar')).toBe(defaultVoice);
     expect(voicesFor('keyboard')).toBe(keyboardVoices);
     expect(voicesFor('guitar')).toBe(guitarVoices);
-    expect(instrumentOf(soundById('felt'))).toBe('keyboard');
+    expect(instrumentOf(soundById('grand'))).toBe('keyboard');
+    // Removed in 0.16.0: an old link's sound falls back.
+    expect(soundById('felt')).toBe(defaultVoice);
+    expect(soundById('pad')).toBe(defaultVoice);
     expect(instrumentOf(soundById('organ'))).toBe('keyboard');
     expect(isOrganVoice(soundById('organ'))).toBe(true);
     expect(isPianoVoice(soundById('organ'))).toBe(false);
@@ -129,5 +123,56 @@ describe('renderOrgan', () => {
     for (let i = sampleRate + 1; i < 2 * sampleRate; i++)
       if (a[i - 1] < 0 && a[i] >= 0) crossings++;
     expect(Math.abs(crossings - midiToFrequency(69))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('renderSynth', () => {
+  const sampleRate = 22050;
+  const rms = (samples: Float32Array, from: number, to: number) => {
+    let sum = 0;
+    for (let i = from; i < to; i++) sum += samples[i] ** 2;
+    return Math.sqrt(sum / (to - from));
+  };
+  const at = (seconds: number) => Math.floor(seconds * sampleRate);
+  /** How much of the signal is high frequency: the mean step between samples against the level. */
+  const brightness = (samples: Float32Array, from: number, to: number) => {
+    let steps = 0;
+    for (let i = from + 1; i < to; i++) steps += Math.abs(samples[i] - samples[i - 1]);
+    return steps / (to - from) / rms(samples, from, to);
+  };
+
+  it('peaks at 0.7, starts and ends silent, with no runaway filter', () => {
+    for (const midi of [36, 60, 96]) {
+      const note = renderSynth(midi, sampleRate, keyedSynth);
+      let peak = 0;
+      for (const s of note) {
+        expect(Number.isFinite(s)).toBe(true);
+        peak = Math.max(peak, Math.abs(s));
+      }
+      expect(peak).toBeCloseTo(0.7, 6);
+      expect(Math.abs(note[0])).toBeLessThan(0.01);
+      expect(Math.abs(note[note.length - 1])).toBeLessThan(0.01);
+    }
+  });
+
+  it('starts at once, and holds at full level, unlike a string that dies away', () => {
+    const synth = renderSynth(60, sampleRate, keyedSynth);
+    expect(rms(synth, at(0.02), at(0.07))).toBeGreaterThan(0.5 * rms(synth, at(0.5), at(1)));
+    expect(rms(synth, at(3), at(3.5))).toBeGreaterThan(0.85 * rms(synth, at(0.3), at(0.8)));
+  });
+
+  it('is as bright a second in as at the start, where a string goes dull', () => {
+    const synth = renderSynth(60, sampleRate, keyedSynth);
+    expect(brightness(synth, at(1), at(1.5))).toBeGreaterThan(
+      0.85 * brightness(synth, at(0.02), at(0.1)),
+    );
+  });
+
+  it('wavers in pitch (vibrato), where a string holds steady', () => {
+    const still = renderSynth(60, sampleRate, { ...keyedSynth, vibrato: 0 });
+    const moving = renderSynth(60, sampleRate, keyedSynth);
+    let differs = 0;
+    for (let i = at(1); i < at(1.2); i++) differs += Math.abs(still[i] - moving[i]);
+    expect(differs / at(0.2)).toBeGreaterThan(0.05);
   });
 });

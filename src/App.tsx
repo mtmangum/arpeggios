@@ -101,8 +101,8 @@ export default function App() {
     [playShape, pattern, subdivision],
   );
 
-  // On the keyboard: two octaves up from the chord's root near middle C.
-  const keyShape = useMemo(() => KeyboardShape.forChord(singleChord), [singleChord]);
+  // On the keyboard: the very notes of the neck's box. The two instruments share one position.
+  const keyShape = useMemo(() => KeyboardShape.forNeck(playShape), [playShape]);
   const keySequence = useMemo(
     () => KeyboardSequence.build(keyShape, pattern, subdivision),
     [keyShape, pattern, subdivision],
@@ -111,8 +111,9 @@ export default function App() {
   // A progression: the cheapest path of boxes through the chords, built only when it is in view.
   const progressions = useMemo(() => Progression.forKey(key, extension), [key, extension]);
   const starts = useMemo(() => (area === null ? undefined : areaStarts(area)), [area]);
+  // The neck's plan is built for the keyboard too: it plays the same boxes' notes.
   const plan = useMemo(() => {
-    if (view !== 'progression' || instrument !== 'guitar') return undefined;
+    if (view !== 'progression') return undefined;
     try {
       return ProgressionPlan.build(
         progressions[progressionIndex],
@@ -126,15 +127,15 @@ export default function App() {
     } catch {
       return undefined;
     }
-  }, [view, instrument, progressions, progressionIndex, pattern, subdivision, starts]);
+  }, [view, progressions, progressionIndex, pattern, subdivision, starts]);
   const keyPlan = useMemo(() => {
-    if (view !== 'progression' || instrument !== 'keyboard') return undefined;
+    if (!plan || instrument !== 'keyboard') return undefined;
     try {
-      return KeyboardPlan.build(progressions[progressionIndex], pattern, subdivision);
+      return KeyboardPlan.forNeck(plan, pattern, subdivision);
     } catch {
       return undefined;
     }
-  }, [view, instrument, progressions, progressionIndex, pattern, subdivision]);
+  }, [plan, instrument, pattern, subdivision]);
   const activePlan: ProgressionPlan | KeyboardPlan | undefined = piano ? keyPlan : plan;
   /** The frets the chosen area covers, for the neck and the messages. */
   const region = starts && { start: starts.min, end: starts.max + defaultSpan - 1 };
@@ -209,7 +210,7 @@ export default function App() {
   const step = steps?.[stepIndex];
   const inProgression = view === 'progression' && !!step;
   const chord = inProgression ? step.chord : singleChord;
-  const guitarStep = inProgression && plan ? plan.steps[stepIndex] : undefined;
+  const guitarStep = !piano && inProgression && plan ? plan.steps[stepIndex] : undefined;
   const pianoStep = inProgression && keyPlan ? keyPlan.steps[stepIndex] : undefined;
   const shape = guitarStep ? guitarStep.shape : position === 'all' ? undefined : playShape;
   const pianoShape = pianoStep ? pianoStep.shape : keyShape;
@@ -249,8 +250,8 @@ export default function App() {
   const summary = piano
     ? `${pianoShape.label} · ${
         pianoStep
-          ? 'each chord starts on its root near middle C'
-          : `${keyShape.notes.length} notes, two octaves up from the root near middle C`
+          ? `the notes of each chord’s box on the neck (${plan ? describeBox(plan.steps[stepIndex].shape).toLowerCase() : ''})`
+          : `${keyShape.notes.length} notes, the same as ${describeBox(playShape).toLowerCase()} on the neck`
       } · click a key to hear it`
     : guitarStep
       ? region
@@ -310,13 +311,8 @@ export default function App() {
             onExtensionChange={setExtension}
             onSelect={(index) => {
               setDegree(index);
-              playback.sound(
-                strum(
-                  piano
-                    ? KeyboardShape.forChord(chords[index])
-                    : ArpeggioShape.forChord(chords[index], boxStart),
-                ),
-              );
+              // Both instruments share the neck's position, so the strum is the same notes.
+              playback.sound(strum(ArpeggioShape.forChord(chords[index], boxStart)));
             }}
           />
         )}
@@ -376,7 +372,7 @@ export default function App() {
             chord={chord}
             shape={pianoShape}
             active={playback.active?.note}
-            onPlayKey={(midi) => playback.sound([midi])}
+            onPlayKey={(midi) => playback.sound([midi], { overLoop: true })}
           />
         ) : (
           <FretboardView
@@ -406,6 +402,12 @@ export default function App() {
       </section>
       <footer className="site-footer">
         <span>Arpeggio Atlas · Guitar arpeggio reference</span>
+        <span className="site-credits">
+          Piano: Salamander Grand Piano, Alexander Holm · Organ: FluidR3 GM, Frank Wen · both{' '}
+          <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">
+            CC BY 3.0<span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </span>
         <a href="https://github.com/mtmangum/arpeggios" target="_blank" rel="noreferrer">
           Source on GitHub<span className="sr-only"> (opens in a new tab)</span>
         </a>

@@ -143,12 +143,14 @@ describe('string patterns in every box', () => {
     }
   });
 
-  it('fills a bar of any length, cycling the pattern', () => {
+  it('fills whole bars, playing the pattern through and cycling it', () => {
     const shape = ArpeggioShape.forChord(cMajor, 1);
     for (const id of ['travis', 'p-i-m-a', 'sweep']) {
+      const run = ArpeggioSequence.build(shape, pattern(id), 'eighth');
       const bar = ArpeggioSequence.build(shape, pattern(id), 'eighth', 4);
-      expect(bar.events, id).toHaveLength(8);
-      expect(bar.totalBeats, id).toBe(4);
+      expect(bar.events.length % 8, id).toBe(0);
+      expect(bar.events.length, id).toBeGreaterThanOrEqual(run.events.length);
+      expect(bar.totalBeats, id).toBe(bar.events.length / 2);
     }
     const pima = midis(ArpeggioSequence.build(shape, pattern('p-i-m-a'), 'eighth', 4));
     expect(pima).toEqual([48, 55, 60, 64, 60, 55, 48, 55]);

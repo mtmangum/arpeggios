@@ -169,7 +169,7 @@ export function PatternReadout({
   instrument = 'guitar',
 }: {
   sequence?: TimedSequence;
-  /** Guitar shows tab and notation an octave up; piano shows note names and notation as it sounds. */
+  /** Guitar shows tab, the keyboard note names; both write the staff an octave above the sound. */
   instrument?: Instrument;
   /** The key signature to notate in: sharps (positive) or flats (negative). */
   fifths: number;
@@ -244,13 +244,13 @@ export function PatternReadout({
                 fifths={fifths}
                 labels={sequence.partLabels}
                 active={playback.active?.index}
-                shift={piano ? 0 : writtenOctaveShift}
+                shift={writtenOctaveShift}
               />
             </ReadoutCard>
           </div>
           <p className="hint notation-note">
             {piano
-              ? 'Written where it sounds; middle C is C4.'
+              ? 'Written an octave above where it sounds, as for guitar, so the low notes stay near the staff.'
               : 'Written an octave above where the guitar sounds.'}
           </p>
           <p className="chord-notes">

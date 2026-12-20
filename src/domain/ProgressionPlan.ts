@@ -72,8 +72,13 @@ export class ProgressionSequence implements TimedSequence {
     return this.steps.map((step) => step.chord.name);
   }
 
+  /** Each chord takes the whole bars its run needs, so the loop is as long as they add up to. */
   get totalBeats(): number {
-    return this.steps.length * this.beatsPerChord;
+    const last = this.events[this.events.length - 1];
+    return last
+      ? Math.ceil((last.startBeat + last.durationBeats) / this.beatsPerChord - 1e-9) *
+          this.beatsPerChord
+      : 0;
   }
 
   durationSeconds(bpm: number): number {

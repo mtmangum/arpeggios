@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented here.
 
+## [0.16.0] - 2026-12-20
+
+### Added
+
+- A Synth sound for the keyboard, in the settings popover: a bright, buzzy analog-style synth with vibrato, which holds each note at full level and lets it blur into the next, unlike a plucked string.
+
+### Changed
+
+- The keyboard and the neck share one position: the keyboard plays exactly the notes of the neck's box (in a progression, of each chord's box), so a C4 on one is a C4 on the other, and switching instruments keeps the position both ways, as does a shared link. The keyboard now reaches down to C2 to hold every note on the neck, with recordings for the new low keys.
+- The organ is louder.
+- The keyboard's staff is written an octave above where it sounds, as for guitar, so low positions stay near the staff.
+
+### Removed
+
+- The Felt piano. It was the Grand's recordings with a filter and sounded too close to it. A link with `sound=felt` now opens with the Grand.
+
+## [0.15.0] - 2026-12-20
+
+### Changed
+
+- The keyboard's sounds are recorded instruments instead of synths: Grand is the Salamander Grand Piano, Felt is the same piano darkened, and Organ is a recorded drawbar organ. Each set is 17 notes, fetched (about 1 MB for the piano, 0.5 MB for the organ) the first time the sound is chosen. Piano notes ring and then are damped after a few seconds. The synths stand in until the recordings have loaded. Credits are in the footer and `licenses/samples.md` (both CC BY 3.0).
+- In a progression each chord now gets as many whole bars as its pattern needs, so the pattern plays to the end: up and down comes back down, and 9th chords reach their top notes. Before, every chord was cut to one bar.
+
+### Fixed
+
+- Keys on the keyboard could not be clicked in the browser: a style meant for the guitar neck switched the pointer off for them. Keys now sound the moment they are pressed, light up while held, and also sound while a loop is playing, so you can play along.
+
 ## [0.14.0] - 2026-12-20
 
 ### Added

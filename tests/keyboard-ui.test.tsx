@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { ArpeggioShape, KeyboardShape, ProgressionPlan, arpeggioPatterns } from '../src/domain';
+import { MusicalKey, Progression } from '../src/theory';
 
 const audio = vi.hoisted(() => ({
   plucks: [] as { midi: number; time: number }[],
@@ -49,6 +51,7 @@ afterEach(() => {
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const keyboardTab = () => button('Keyboard');
+const fretsOf = (box: ArpeggioShape) => `frets ${box.window.start}–${box.window.end}`;
 const keyRect = (midi: number) =>
   document.querySelector<SVGRectElement>(`.keyboard rect.key[data-midi="${midi}"]`)!;
 const soundSelect = () => {
@@ -71,12 +74,30 @@ describe('the keyboard', () => {
     expect(document.querySelector('svg.keyboard')).toBeNull();
   });
 
-  it('plays a key when it is clicked', async () => {
+  it('plays a key the moment it is pressed, and shows it pressed until let go', async () => {
     render(<App />);
     fireEvent.click(keyboardTab());
-    fireEvent.click(keyRect(64));
+    fireEvent.pointerDown(keyRect(64), { button: 0 });
+    expect(keyRect(64).classList.contains('is-pressed')).toBe(true);
     await wait(10);
     expect(audio.plucks.map((p) => p.midi)).toEqual([64]);
+    fireEvent.pointerUp(keyRect(64));
+    expect(keyRect(64).classList.contains('is-pressed')).toBe(false);
+    // A right-click is not a key press.
+    fireEvent.pointerDown(keyRect(65), { button: 2 });
+    await wait(10);
+    expect(audio.plucks).toHaveLength(1);
+  });
+
+  it('sounds a pressed key over a playing loop, to play along', async () => {
+    render(<App />);
+    fireEvent.click(keyboardTab());
+    fireEvent.click(button('Play'));
+    await wait(50);
+    const before = audio.plucks.length;
+    fireEvent.pointerDown(keyRect(72), { button: 0 });
+    await wait(10);
+    expect(audio.plucks.slice(before).some((p) => p.midi === 72)).toBe(true);
   });
 
   it('offers the keyboard sounds there, and remembers each instrument’s sound', () => {
@@ -85,7 +106,7 @@ describe('the keyboard', () => {
     fireEvent.change(select, { target: { value: 'distortion' } });
     fireEvent.click(keyboardTab());
     select = screen.getByLabelText('Sound') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.value)).toEqual(['grand', 'felt', 'organ']);
+    expect([...select.options].map((o) => o.value)).toEqual(['grand', 'organ', 'synth']);
     expect(select.value).toBe('grand');
     fireEvent.change(select, { target: { value: 'organ' } });
     fireEvent.click(button('Guitar'));
@@ -116,11 +137,26 @@ describe('the keyboard', () => {
     expect((soundSelect() as HTMLSelectElement).value).toBe('organ');
   });
 
-  it('shows each chord’s range in a progression', () => {
+  it('shows each chord’s range in a progression: the notes of its box on the neck', () => {
     render(<App />);
     fireEvent.click(button('Progression'));
+    const progression = Progression.forKey(new MusicalKey(0, 'major'), 'triads')[0];
+    const plan = ProgressionPlan.build(progression, arpeggioPatterns[0], 'eighth');
     fireEvent.click(keyboardTab());
-    expect(document.querySelector('.progression-detail')?.textContent).toMatch(/Range/);
-    expect(document.querySelector('.progression-detail')?.textContent).toMatch(/C4–G5/);
+    const detail = document.querySelector('.progression-detail')?.textContent;
+    expect(detail).toMatch(/Range/);
+    expect(detail).toContain(KeyboardShape.forNeck(plan.steps[0].shape).label);
+  });
+
+  it('keeps the neck’s position: the keys shaded are the box’s notes, and back again', () => {
+    render(<App />);
+    const c = new MusicalKey(0, 'major').chords[0];
+    const box = ArpeggioShape.forChord(c, 1); // the default box
+    fireEvent.click(keyboardTab());
+    const summary = () => document.querySelector('.shape-summary')?.textContent ?? '';
+    expect(summary()).toContain(KeyboardShape.forNeck(box).label);
+    expect(summary()).toContain(`the same as ${fretsOf(box)}`);
+    fireEvent.click(button('Guitar'));
+    expect(summary()).toContain(`Play uses ${fretsOf(box)}`);
   });
 });

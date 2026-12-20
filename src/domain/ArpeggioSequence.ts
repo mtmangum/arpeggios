@@ -83,8 +83,10 @@ export function tabCell(
 }
 
 /**
- * Puts a run of notes in time, one per subdivision step. With `beats`, the run repeats (or is cut
- * short) to fill exactly that many beats.
+ * Puts a run of notes in time, one per subdivision step. With `beats` (a bar), the run is never
+ * cut short: it takes as many whole bars as it needs, and repeats from its start to fill the last
+ * one, so a short run still fills its bar and a long one (up and down, or a ninth chord over two
+ * octaves) plays to the end.
  */
 export function timedEvents<N extends SoundingNote>(
   run: readonly N[],
@@ -93,7 +95,9 @@ export function timedEvents<N extends SoundingNote>(
 ): SequenceEvent<N>[] {
   const option = subdivisions.find((candidate) => candidate.value === subdivision);
   if (!option) throw new Error(`Invalid subdivision: ${subdivision}`);
-  const count = beats === undefined || run.length === 0 ? run.length : beats * option.perBeat;
+  const perBar = beats === undefined ? 0 : beats * option.perBeat;
+  const count =
+    perBar === 0 || run.length === 0 ? run.length : Math.ceil(run.length / perBar) * perBar;
   return Array.from(
     { length: count },
     (_, index) =>
@@ -102,8 +106,8 @@ export function timedEvents<N extends SoundingNote>(
 }
 
 /**
- * Several sequences one after another, each in a bar of `beatsPerChord` beats: their events
- * renumbered and moved to their bar, and the index each bar starts at.
+ * Several sequences one after another, each taking the whole bars of `beatsPerChord` beats it
+ * needs: their events renumbered and moved to their place, and the index each bar starts at.
  */
 export function joinParts<N extends SoundingNote>(
   parts: readonly { readonly events: readonly SequenceEvent<N>[] }[],
@@ -111,18 +115,18 @@ export function joinParts<N extends SoundingNote>(
 ): { events: SequenceEvent<N>[]; barStarts: Set<number> } {
   const events: SequenceEvent<N>[] = [];
   const barStarts = new Set<number>();
+  let offset = 0;
   parts.forEach((sequence, part) => {
-    barStarts.add(events.length);
-    for (const event of sequence.events)
+    let end = 0;
+    for (const event of sequence.events) {
+      const startBeat = offset + event.startBeat;
+      if (event.startBeat % beatsPerChord === 0) barStarts.add(events.length);
       events.push(
-        new SequenceEvent(
-          events.length,
-          event.note,
-          part * beatsPerChord + event.startBeat,
-          event.durationBeats,
-          part,
-        ),
+        new SequenceEvent(events.length, event.note, startBeat, event.durationBeats, part),
       );
+      end = Math.max(end, event.startBeat + event.durationBeats);
+    }
+    offset += Math.max(1, Math.ceil(end / beatsPerChord - 1e-9)) * beatsPerChord;
   });
   return { events, barStarts };
 }

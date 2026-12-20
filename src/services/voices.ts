@@ -1,6 +1,8 @@
 import type { Instrument } from '../domain';
 import { fullDrawbars, type OrganOptions } from './organSynth';
+import { keyedSynth, type SynthOptions } from './synthVoice';
 import type { PianoOptions } from './pianoSynth';
+import type { SampleSetId } from './sampleBank';
 import type { PluckOptions } from './pluckSynth';
 
 /**
@@ -55,25 +57,28 @@ export const voiceById = (id: string): GuitarVoice =>
   guitarVoices.find((voice) => voice.id === id) ?? defaultVoice;
 
 /**
- * A piano sound: how the note is rendered (`renderPiano`). It goes straight to the output, so
- * the amp fields are those of a clean guitar.
+ * A piano sound: recorded notes (`samples`, the Salamander Grand), with the `renderPiano`
+ * synth as a stand-in until they have loaded or if they cannot. A piano note is struck and rings
+ * on, but not for ever: after `ringSeconds` the damper falls, as if the pedal were let up.
  */
 export interface PianoVoice {
   readonly id: string;
   readonly label: string;
   readonly piano: PianoOptions;
+  readonly samples: SampleSetId;
+  readonly ringSeconds: number;
   readonly drive: number;
   readonly cutoff: number;
   readonly level: number;
 }
 
 export const pianoVoices: readonly PianoVoice[] = [
-  { id: 'grand', label: 'Grand', piano: {}, drive: 0, cutoff: 20000, level: 1 },
   {
-    // A soft felt hammer: fewer, weaker overtones and a shorter ring, for a hushed, round sound.
-    id: 'felt',
-    label: 'Felt',
-    piano: { hardness: 0.2, ringSeconds: 3, seconds: 2.6 },
+    id: 'grand',
+    label: 'Grand',
+    piano: {},
+    samples: 'piano',
+    ringSeconds: 3.5,
     drive: 0,
     cutoff: 20000,
     level: 1,
@@ -83,13 +88,15 @@ export const pianoVoices: readonly PianoVoice[] = [
 export const defaultPianoVoice: PianoVoice = pianoVoices[0];
 
 /**
- * An organ sound (`renderOrgan`). Unlike a piano it holds for as long as the key does, so the
+ * An organ sound: recorded drawbar-organ notes (`samples`), with the `renderOrgan` synth as a
+ * stand-in until they have loaded. Unlike a piano it holds for as long as the key does, so the
  * engine stops each note at its length.
  */
 export interface OrganVoice {
   readonly id: string;
   readonly label: string;
   readonly organ: OrganOptions;
+  readonly samples: SampleSetId;
   readonly drive: number;
   readonly cutoff: number;
   readonly level: number;
@@ -100,26 +107,63 @@ export const organVoices: readonly OrganVoice[] = [
     id: 'organ',
     label: 'Organ',
     organ: { drawbars: fullDrawbars },
+    samples: 'organ',
     drive: 0,
     cutoff: 20000,
-    level: 1,
+    // The recordings are quieter than the piano's. Matched to it by RMS (1.6), then raised by
+    // ear.
+    level: 2.4,
   },
 ];
 
-/** The keyboard's sounds, pianos first. */
-export const keyboardVoices: readonly (PianoVoice | OrganVoice)[] = [
-  ...pianoVoices,
-  ...organVoices,
+/**
+ * An electronic sound: detuned square-and-saw oscillators through a sweeping resonant filter
+ * (`renderSynth`), rendered rather than recorded. Held for as long as the note, then faded over
+ * `releaseSeconds`.
+ */
+export interface SynthVoice {
+  readonly id: string;
+  readonly label: string;
+  readonly synth: SynthOptions;
+  readonly releaseSeconds: number;
+  readonly drive: number;
+  readonly cutoff: number;
+  readonly level: number;
+}
+
+export const synthVoices: readonly SynthVoice[] = [
+  {
+    id: 'synth',
+    label: 'Synth',
+    synth: keyedSynth,
+    // Long enough that each note blurs into the next, where a guitar string is damped.
+    releaseSeconds: 0.35,
+    drive: 0,
+    cutoff: 20000,
+    level: 0.8,
+  },
 ];
 
+/** The keyboard's sounds: piano, organ, then synth. */
+export const keyboardVoices: readonly (PianoVoice | OrganVoice | SynthVoice)[] = [
+  ...pianoVoices,
+  ...organVoices,
+  ...synthVoices,
+];
+
+/** The recordings a sound plays, if it uses any. */
+export const samplesOf = (voice: Voice): SampleSetId | undefined =>
+  'samples' in voice ? voice.samples : undefined;
+
 /** Any sound, guitar or keyboard. */
-export type Voice = GuitarVoice | PianoVoice | OrganVoice;
+export type Voice = GuitarVoice | PianoVoice | OrganVoice | SynthVoice;
 
 export const isPianoVoice = (voice: Voice): voice is PianoVoice => 'piano' in voice;
 export const isOrganVoice = (voice: Voice): voice is OrganVoice => 'organ' in voice;
+export const isSynthVoice = (voice: Voice): voice is SynthVoice => 'synth' in voice;
 
 export const instrumentOf = (voice: Voice): Instrument =>
-  isPianoVoice(voice) || isOrganVoice(voice) ? 'keyboard' : 'guitar';
+  isPianoVoice(voice) || isOrganVoice(voice) || isSynthVoice(voice) ? 'keyboard' : 'guitar';
 
 /** The sounds an instrument offers, and the one it starts with. */
 export const voicesFor = (instrument: Instrument): readonly Voice[] =>
