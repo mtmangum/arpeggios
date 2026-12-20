@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [0.11.1] - 2026-12-20
+
+### Changed
+
+- While a loop is playing, the chord, key and tone buttons no longer sound notes over it. They still select, and the loop follows the change. Once the loop is stopped they sound again.
+
 ## [0.11.0] - 2026-12-09
 
 ### Added

@@ -56,8 +56,9 @@ export interface PatternPlayback {
   setDelay: (change: Partial<DelayControls>) => void;
   /**
    * Sounds notes once, outside the loop, in the current guitar sound: one note, or several strummed
-   * from the first to the last. Call it from a click. It adds to a loop that is playing and never
-   * starts or stops one. If the browser will not play audio it sets `error`, as Play does.
+   * from the first to the last. Call it from a click. It does nothing while a loop is playing, so
+   * the other buttons stay quiet over the music, and it never starts or stops a loop. If the browser
+   * will not play audio it sets `error`, as Play does.
    */
   sound: (midis: readonly number[]) => void;
   play: (sequence: TimedSequence, bpm: number) => void;
@@ -129,7 +130,8 @@ export function usePatternPlayback(
 
   const sound = useCallback(
     (midis: readonly number[]) => {
-      if (midis.length === 0 || !audio.ensure) return;
+      // `current` is set from Play until Stop, so this is the loop's state without waiting for a render.
+      if (midis.length === 0 || !audio.ensure || current.current) return;
       audio
         .ensure()
         .then(() => {

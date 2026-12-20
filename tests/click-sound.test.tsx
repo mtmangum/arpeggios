@@ -257,14 +257,47 @@ describe('what stays silent', () => {
 });
 
 describe('while a loop is playing', () => {
-  it('adds the clicked chord to it without stopping it or restarting the audio', async () => {
+  it('keeps the other buttons quiet, but they still do their job, and the loop carries on', async () => {
     render(<App />);
     fireEvent.click(document.querySelector('.play-button')!);
     await wait(100);
     const resets = audio.resets;
     fireEvent.click(chordButton('G'));
+    fireEvent.click(document.querySelector('.tone-list .tone-button')!);
+    fireEvent.click(button('G'));
     await wait(100);
+    expect(audio.ensures).toBe(0);
     expect(audio.resets).toBe(resets);
+    // Choosing a chord or key still works, silently.
+    expect(button('G').getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelector('.play-button')?.textContent).toBe('Stop');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the progression chords and the key buttons quiet too', async () => {
+    render(<App />);
+    fireEvent.click(button('Progression'));
+    fireEvent.click(document.querySelector('.play-button')!);
+    await wait(100);
+    const chords = document.querySelectorAll<HTMLButtonElement>('.progression-chords button');
+    fireEvent.click(chords[chords.length - 1]);
+    fireEvent.click(button('D'));
+    await wait(100);
+    expect(audio.ensures).toBe(0);
+    expect(document.querySelector('.play-button')?.textContent).toBe('Stop');
+  });
+
+  it('sounds the buttons again once it is stopped', async () => {
+    render(<App />);
+    fireEvent.click(document.querySelector('.play-button')!);
+    await wait(100);
+    fireEvent.click(chordButton('G'));
+    expect(audio.ensures).toBe(0);
+    fireEvent.click(document.querySelector('.play-button')!);
+    await wait(100);
+    expect(document.querySelector('.play-button')?.textContent).toBe('Play');
+    fireEvent.click(chordButton('F'));
+    await wait(10);
+    expect(audio.ensures).toBe(1);
   });
 });
