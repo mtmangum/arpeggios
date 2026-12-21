@@ -17,7 +17,12 @@ function everyShape(visit: (shape: ArpeggioShape, label: string) => void) {
   for (let index = 0; index < MusicalKey.count; index++) {
     for (const mode of ['major', 'minor'] as const) {
       const key = new MusicalKey(index, mode);
-      for (const chord of [...key.chords, ...key.seventhChords, ...key.ninthChords])
+      for (const chord of [
+        ...key.chords,
+        ...key.seventhChords,
+        ...key.ninthChords,
+        ...key.susChords,
+      ])
         for (const start of positionStarts())
           visit(ArpeggioShape.forChord(chord, start), `${key.name}: ${chord.name} @${start}`);
     }
@@ -63,7 +68,12 @@ describe('ArpeggioSequence', () => {
       if (sequence.events.length === 0) empty++;
       fits.set(chord, (fits.get(chord) ?? false) || sequence.events.length > 0);
       for (let i = 0; i < sequence.events.length; i += 4)
-        expect(roles(sequence).slice(i, i + 4), label).toEqual(['R', '5', '3', '5']);
+        expect(roles(sequence).slice(i, i + 4), label).toEqual([
+          'R',
+          '5',
+          label.includes('sus2') ? '2' : label.includes('sus4') ? '4' : '3',
+          '5',
+        ]);
       const pitches = sequence.events.map((e) => e.note.midi);
       for (let i = 4; i < pitches.length; i += 4)
         expect((pitches[i] - pitches[i - 4]) % 12, label).toBe(0); // each repeat is an octave up

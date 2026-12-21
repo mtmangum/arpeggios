@@ -1,8 +1,6 @@
 import type { Chord } from '../theory';
 import type { LadderPattern } from './ArpeggioPattern';
-import type { ChordRole, SoundingNote } from './Fretboard';
-
-const roleOrder: readonly ChordRole[] = ['R', '3', '5', '7', '9'];
+import { Fretboard, type ChordRole, type SoundingNote } from './Fretboard';
 
 /**
  * The notes of a ladder pattern, in play order, from the notes of a box (or any run of keys): one
@@ -19,10 +17,10 @@ export function ladderRun<N extends SoundingNote>(
   // Where each role falls among the chord's tones in pitch order within an octave above the
   // root. For triads and sevenths that is the order of the roles; the ninth is a step or two
   // over the root, so it comes before the third.
-  const slot = new Map(
-    chord.notes
-      .map((note, index) => ({
-        role: roleOrder[index],
+  const slot = new Map<ChordRole, number>(
+    Fretboard.tones(chord)
+      .map(({ note, role }) => ({
+        role,
         above: (note.pitchClass - rootPitchClass + 12) % 12,
       }))
       .sort((a, b) => a.above - b.above)
@@ -35,7 +33,11 @@ export function ladderRun<N extends SoundingNote>(
     const octave = Math.floor((note.midi - rootPitchClass) / 12);
     byDegree.set(octave * size + slot.get(note.tone.role)!, note);
   }
-  const cellOffsets = pattern.cellRoles?.map((role) => slot.get(role) ?? Infinity) ?? pattern.cell;
+  // A pattern's 3rd means the tone in the third's place: a sus chord's 4th or 2nd (so Broken
+  // 1-5-3-5 plays 1-5-4-5 on a sus4).
+  const placeOf = (role: ChordRole) =>
+    slot.get(role) ?? (role === '3' ? (slot.get('4') ?? slot.get('2')) : undefined) ?? Infinity;
+  const cellOffsets = pattern.cellRoles?.map(placeOf) ?? pattern.cell;
   const degrees = [...byDegree.keys()].sort((a, b) => a - b);
   if (degrees.length === 0) return [];
 

@@ -16,14 +16,19 @@ import {
   renderNoteStrip,
 } from '../src/domain';
 import { Chord, MusicalKey, Note, Progression } from '../src/theory';
-import { ChordTone } from '../src/domain';
+import { ChordTone, Fretboard } from '../src/domain';
 
 const pattern = (id: string) => arpeggioPatterns.find((p) => p.id === id)!;
 const everyChord = (visit: (chord: Chord, label: string) => void) => {
   for (let index = 0; index < MusicalKey.count; index++)
     for (const mode of ['major', 'minor'] as const) {
       const key = new MusicalKey(index, mode);
-      for (const chord of [...key.chords, ...key.seventhChords, ...key.ninthChords])
+      for (const chord of [
+        ...key.chords,
+        ...key.seventhChords,
+        ...key.ninthChords,
+        ...key.susChords,
+      ])
         visit(chord, `${key.name}: ${chord.name}`);
     }
 };
@@ -57,7 +62,9 @@ describe('KeyboardShape', () => {
       for (const note of shape.notes) expect(note.tone.note.pitchClass, label).toBe(note.midi % 12);
       // The voicing is one of each tone, low to high, in the lower octave.
       expect(shape.voicing.map((n) => n.tone.role).sort(), label).toEqual(
-        chord.notes.map((_, i) => ['R', '3', '5', '7', '9'][i]).sort(),
+        Fretboard.tones(chord)
+          .map((t) => t.role)
+          .sort(),
       );
       expect(shape.voicing[shape.voicing.length - 1].midi - start, label).toBeLessThan(12);
     });
@@ -96,7 +103,12 @@ describe('KeyboardSequence', () => {
         expect(
           broken.events.slice(i, i + 4).map((e) => e.note.tone.role),
           label,
-        ).toEqual(['R', '5', '3', '5']);
+        ).toEqual([
+          'R',
+          '5',
+          label.includes('sus2') ? '2' : label.includes('sus4') ? '4' : '3',
+          '5',
+        ]);
     });
   });
 

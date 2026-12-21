@@ -15,7 +15,12 @@ function everyShape(visit: (shape: ArpeggioShape, label: string, start: number) 
   for (let index = 0; index < MusicalKey.count; index++) {
     for (const mode of ['major', 'minor'] as const) {
       const key = new MusicalKey(index, mode);
-      for (const chord of [...key.chords, ...key.seventhChords, ...key.ninthChords])
+      for (const chord of [
+        ...key.chords,
+        ...key.seventhChords,
+        ...key.ninthChords,
+        ...key.susChords,
+      ])
         for (const start of starts)
           visit(
             ArpeggioShape.forChord(chord, start),
@@ -97,7 +102,12 @@ describe('ArpeggioShape from any start fret', () => {
     for (let index = 0; index < MusicalKey.count; index++) {
       for (const mode of ['major', 'minor'] as const) {
         const key = new MusicalKey(index, mode);
-        for (const chord of [...key.chords, ...key.seventhChords, ...key.ninthChords]) {
+        for (const chord of [
+          ...key.chords,
+          ...key.seventhChords,
+          ...key.ninthChords,
+          ...key.susChords,
+        ]) {
           for (let start = 1; start <= 19; start++) {
             const shape = ArpeggioShape.forChord(chord, start);
             const roles = new Set(shape.notes.map((n) => n.tone.role));
@@ -200,7 +210,12 @@ describe('voicing', () => {
     for (const mode of ['major', 'minor'] as const) {
       for (let index = 0; index < MusicalKey.count; index++) {
         const key = new MusicalKey(index, mode);
-        for (const chord of [...key.chords, ...key.seventhChords, ...key.ninthChords]) {
+        for (const chord of [
+          ...key.chords,
+          ...key.seventhChords,
+          ...key.ninthChords,
+          ...key.susChords,
+        ]) {
           for (const start of starts) {
             const shape = ArpeggioShape.forChord(chord, start);
             const voicing = shape.voicing;

@@ -15,12 +15,16 @@ const extensions = [
   { value: 'triads', label: 'Triads' },
   { value: 'sevenths', label: '7ths' },
   { value: 'ninths', label: '9ths' },
+  { value: 'sus2', label: 'Sus2' },
+  { value: 'sus4', label: 'Sus4' },
 ] as const;
 
 const qualityLabels: Record<Chord['quality'], string> = {
   major: 'major',
   minor: 'minor',
   diminished: 'Dim.',
+  sus2: 'sus2',
+  sus4: 'sus4',
   major7: 'maj7',
   minor7: 'min7',
   dominant7: 'dom7',
@@ -62,7 +66,7 @@ export function ChordPalette({
           ))}
         </div>
       </div>
-      <div className="chords">
+      <div className={`chords${extension === 'sus2' || extension === 'sus4' ? ' is-sus' : ''}`}>
         {chords.map((chord, index) => (
           <button
             className={`chord ${chord.quality}${sizeClass(chord.name)}`}
@@ -76,7 +80,13 @@ export function ChordPalette({
           </button>
         ))}
       </div>
-      <p className="hint">Uppercase = major · lowercase = minor · ° = diminished</p>
+      <p className="hint">
+        {extension === 'sus2'
+          ? 'sus2 = a 2nd in place of the 3rd · only the five the key has'
+          : extension === 'sus4'
+            ? 'sus4 = a 4th in place of the 3rd · only the five the key has'
+            : 'Uppercase = major · lowercase = minor · ° = diminished'}
+      </p>
     </section>
   );
 }

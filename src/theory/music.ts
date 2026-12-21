@@ -5,8 +5,10 @@ export type Triad = 'major' | 'minor' | 'diminished';
 export type Seventh = 'major7' | 'minor7' | 'dominant7' | 'halfDiminished' | 'diminished7';
 export type Ninth =
   'major9' | 'minor9' | 'dominant9' | 'minor7flat9' | 'halfDiminishedFlat9' | 'dominant7flat9';
-export type Quality = Triad | Seventh | Ninth;
-export type Extension = 'triads' | 'sevenths' | 'ninths';
+/** A suspended chord: the third replaced by a major 2nd or a perfect 4th, over a perfect 5th. */
+export type Sus = 'sus2' | 'sus4';
+export type Quality = Triad | Seventh | Ninth | Sus;
+export type Extension = 'triads' | 'sevenths' | 'ninths' | Sus;
 const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const naturals = [0, 2, 4, 5, 7, 9, 11];
 const modulo = (value: number) => ((value % 12) + 12) % 12;
@@ -56,6 +58,22 @@ const chordShapes: Record<
       [0, 0],
       [2, 3],
       [4, 6],
+    ],
+  },
+  sus2: {
+    suffix: 'sus2',
+    tones: [
+      [0, 0],
+      [1, 2],
+      [4, 7],
+    ],
+  },
+  sus4: {
+    suffix: 'sus4',
+    tones: [
+      [0, 0],
+      [3, 5],
+      [4, 7],
     ],
   },
   major7: {
@@ -179,6 +197,16 @@ export class Chord {
       steps === 0 ? this.root : this.root.interval(steps, semitones),
     );
   }
+  /**
+   * Each tone's place above the root, as a number: 1 for the root, then 2, 3, 4, 5, 7 or 9. A
+   * triad is 1, 3, 5; a sus4 is 1, 4, 5.
+   */
+  get intervals(): readonly number[] {
+    return chordShapes[this.quality].tones.map(([steps]) => steps + 1);
+  }
+  get isSus(): boolean {
+    return this.quality === 'sus2' || this.quality === 'sus4';
+  }
   /** True for a seventh chord, and for a ninth chord, which has the seventh too. */
   get isSeventh(): boolean {
     return chordShapes[this.quality].tones.length >= 4;
@@ -266,8 +294,41 @@ export class MusicalKey {
   get ninthChords(): readonly Chord[] {
     return this.diatonic(ninthQualities[this.mode], ninthDegrees[this.mode]);
   }
-  /** The seven diatonic chords of the chosen kind: triads, sevenths or ninths. */
+  /**
+   * The sus chords the key really has: on each degree, a sus2 if the scale's next note is a
+   * major 2nd above and its fifth is perfect, and a sus4 if its fourth is perfect and its fifth
+   * is too. The sus2 chords first, then the sus4s, each in degree order. Every major and natural
+   * minor key has five of each (they are rotations of the same scale): in C major, C, D, F, G and
+   * A take a sus2 and C, D, E, G and A a sus4.
+   */
+  get susChords(): readonly Chord[] {
+    return [...this.susChordsOf('sus2'), ...this.susChordsOf('sus4')];
+  }
+  /** The key's sus chords of one kind, in degree order: five in every key. */
+  susChordsOf(kind: Sus): readonly Chord[] {
+    const result: Chord[] = [];
+    for (let degree = 0; degree < 7; degree++) {
+      const chord = this.susOn(degree, kind);
+      if (chord) result.push(chord);
+    }
+    return result;
+  }
+  /** The sus chord of a kind on a degree (0 for the tonic), if the key has it. */
+  susOn(degree: number, kind: Sus): Chord | undefined {
+    const steps = this.mode === 'major' ? majorIntervals : minorIntervals;
+    const above = (by: number) => (steps[(degree + by) % 7] - steps[degree] + 12) % 12;
+    const fits = above(4) === 7 && (kind === 'sus2' ? above(1) === 2 : above(3) === 5);
+    if (!fits) return undefined;
+    const root = this.root.interval(degree, steps[degree]);
+    const numeral = degrees[this.mode][degree].replace('°', '');
+    return new Chord(root, kind, numeral + kind);
+  }
+  /**
+   * The chords of the chosen kind: the seven diatonic triads, sevenths or ninths, or the key's
+   * five sus2 or five sus4 chords.
+   */
   chordsFor(extension: Extension): readonly Chord[] {
+    if (extension === 'sus2' || extension === 'sus4') return this.susChordsOf(extension);
     if (extension === 'ninths') return this.ninthChords;
     return extension === 'sevenths' ? this.seventhChords : this.chords;
   }
@@ -321,10 +382,11 @@ export class Progression {
     readonly chords: readonly Chord[],
   ) {}
   static forKey(key: MusicalKey, extension: Extension = 'triads'): Progression[] {
+    if (extension === 'sus2' || extension === 'sus4') return Progression.susForKey(key, extension);
     const chords = key.chordsFor(extension);
     // The raised seventh of harmonic minor turns the v into a major chord: a plain V, a V7, or
     // a V7♭9 (the ninth stays the natural minor's own sixth degree).
-    const dominant: Record<Extension, [Quality, string]> = {
+    const dominant: Record<Exclude<Extension, Sus>, [Quality, string]> = {
       triads: ['major', 'V'],
       sevenths: ['dominant7', 'V7'],
       ninths: ['dominant7flat9', 'V7♭9'],
@@ -339,6 +401,28 @@ export class Progression {
         extension === 'triads'
           ? definition.label
           : sequence.map((chord) => chord.degree).join(' – ');
+      return new Progression(`progression-${index}`, label, definition.style, sequence);
+    });
+  }
+
+  /**
+   * The same progressions held as sus chords of one kind: each chord is suspended where the key
+   * has that sus chord on its degree, and otherwise stays the plain triad (in C major the IV has
+   * no sus4, since B♭ is not in the key). The raised dominant of harmonic minor has no third left
+   * to raise, so it is the v's sus chord; where there is none it is the major V, as with triads.
+   */
+  private static susForKey(key: MusicalKey, kind: Sus): Progression[] {
+    const triads = key.chords;
+    return progressionDefinitions[key.mode].map((definition, index) => {
+      const sequence = definition.degrees.map((degree) => {
+        const sus = key.susOn(degree, kind);
+        if (sus) return sus;
+        const triad = triads[degree];
+        return definition.harmonicDominant && degree === 4
+          ? new Chord(triad.root, 'major', 'V')
+          : triad;
+      });
+      const label = sequence.map((chord) => chord.degree).join(' – ');
       return new Progression(`progression-${index}`, label, definition.style, sequence);
     });
   }

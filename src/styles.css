@@ -311,6 +311,10 @@ h2 {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
 }
+/* Five sus chords fill the row. */
+.chords.is-sus {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 .chord {
   padding: 7px 0;
   display: flex;
@@ -733,6 +737,14 @@ h2 {
   gap: 10px;
 }
 @media (max-width: 600px) {
+  /* A long title and five chord types do not fit one row on a phone: the switch drops under
+     the title, with tighter buttons. */
+  .section-heading {
+    flex-wrap: wrap;
+  }
+  .section-heading .mode-switch button {
+    padding: 4px 10px;
+  }
   .masthead {
     flex-wrap: wrap;
     gap: 8px;

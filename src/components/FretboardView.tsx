@@ -20,14 +20,19 @@ import {
 
 const roleClass: Record<ChordRole, string> = {
   R: 'tone-root',
+  // A sus chord's 2nd or 4th stands in the third's place, so it takes the third's colour.
+  '2': 'tone-third',
   '3': 'tone-third',
+  '4': 'tone-third',
   '5': 'tone-fifth',
   '7': 'tone-seventh',
   '9': 'tone-ninth',
 };
 const roleName: Record<ChordRole, string> = {
   R: 'root',
+  '2': 'second',
   '3': 'third',
+  '4': 'fourth',
   '5': 'fifth',
   '7': 'seventh',
   '9': 'ninth',

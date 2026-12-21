@@ -90,7 +90,7 @@ export default function App() {
   const piano = instrument === 'keyboard';
 
   // A single chord: the box on the neck, or the last one chosen while every position is shown.
-  const singleChord = chords[degree];
+  const singleChord = chords[Math.min(degree, chords.length - 1)];
   const boxStart = position === 'all' ? lastBox : position;
   const playShape = useMemo(
     () => ArpeggioShape.forChord(singleChord, boxStart),
@@ -222,6 +222,16 @@ export default function App() {
     return [outgoing?.seventh, incoming?.third].filter((note) => !!note);
   }, [plan, inProgression, piano, stepIndex]);
 
+  // Switching between triads, 7ths, 9ths and sus keeps the chord on the same root where the new
+  // kind has one (a sus palette has ten chords, the others seven), else the tonic's.
+  const changeExtension = (next: Extension) => {
+    const root = chords[degree]?.root.name;
+    const nextChords = key.chordsFor(next);
+    const same = nextChords.findIndex((option) => option.root.name === root);
+    setExtension(next);
+    setDegree(same >= 0 ? same : 0);
+  };
+
   // Switching instrument brings back the sound last used on it, and a pattern it can play.
   const switchInstrument = (next: Instrument) => {
     if (next === instrument) return;
@@ -293,7 +303,7 @@ export default function App() {
             plan={activePlan}
             shown={stepIndex}
             playing={playing}
-            onExtensionChange={setExtension}
+            onExtensionChange={changeExtension}
             onProgressionChange={(index) => {
               setProgressionIndex(index);
               setFocusStep(0);
@@ -308,7 +318,7 @@ export default function App() {
             musicalKey={key}
             extension={extension}
             selected={chord}
-            onExtensionChange={setExtension}
+            onExtensionChange={changeExtension}
             onSelect={(index) => {
               setDegree(index);
               // Both instruments share the neck's position, so the strum is the same notes.

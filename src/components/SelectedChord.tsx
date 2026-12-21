@@ -11,6 +11,8 @@ const qualityNames: Record<Chord['quality'], string> = {
   major: 'major triad',
   minor: 'minor triad',
   diminished: 'diminished triad',
+  sus2: 'suspended 2nd',
+  sus4: 'suspended 4th',
   major7: 'major 7th',
   minor7: 'minor 7th',
   dominant7: 'dominant 7th',
@@ -26,7 +28,10 @@ const qualityNames: Record<Chord['quality'], string> = {
 
 const roleClass: Record<ChordRole, string> = {
   R: 'tone-root',
+  // A sus chord's 2nd or 4th stands in the third's place, so it takes the third's colour.
+  '2': 'tone-third',
   '3': 'tone-third',
+  '4': 'tone-third',
   '5': 'tone-fifth',
   '7': 'tone-seventh',
   '9': 'tone-ninth',
@@ -36,6 +41,8 @@ const roleClass: Record<ChordRole, string> = {
 function intervalName(role: ChordRole, semitones: number): string {
   if (role === 'R') return 'root';
   const names: Record<string, string> = {
+    '2-2': 'major 2nd',
+    '4-5': 'perfect 4th',
     '3-3': 'minor 3rd',
     '3-4': 'major 3rd',
     '5-6': 'diminished 5th',

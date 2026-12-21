@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [0.20.0] - 2026-12-20
+
+### Added
+
+- Sus chords: Sus2 and Sus4 options beside Triads, 7ths and 9ths, each showing the five sus chords of that kind the key really has (with a perfect 5th and the 2nd or 4th inside the scale). In progressions each chord is suspended where the key has that sus chord on its degree, and otherwise stays the plain triad (with Sus4 in C major, I – IV – V is Csus4 – F – Gsus4, since Fsus4 needs B♭). Links use `chords=sus2` and `chords=sus4`.
+- The suspended 2nd or 4th is shown in the third's colour, named in the Selected chord card and the neck's legend, and Broken 1-5-3-5 plays it in the third's place (1-5-4-5 on a sus4).
+
+### Changed
+
+- Switching between Triads, 7ths, 9ths, Sus2 and Sus4 keeps the chord on the same root when the new set has one.
+- On phones, a card heading that doesn't fit on one row puts its switch under the title, with tighter buttons.
+
 ## [0.19.1] - 2026-12-20
 
 ### Fixed

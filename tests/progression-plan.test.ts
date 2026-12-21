@@ -11,7 +11,7 @@ import {
 import { MusicalKey, Progression, type Mode } from '../src/theory';
 
 const modes: Mode[] = ['major', 'minor'];
-const extensions = ['triads', 'sevenths', 'ninths'] as const;
+const extensions = ['triads', 'sevenths', 'ninths', 'sus2', 'sus4'] as const;
 
 function everyProgression(visit: (progression: Progression, label: string) => void) {
   for (const mode of modes)
@@ -27,7 +27,12 @@ function everyProgression(visit: (progression: Progression, label: string) => vo
 describe('ArpeggioSequence.build with a bar length', () => {
   const chords = new MusicalKey(0, 'major');
   it('plays the whole run, in as many whole bars as it needs, never cut short', () => {
-    for (const chord of [...chords.chords, ...chords.seventhChords, ...chords.ninthChords])
+    for (const chord of [
+      ...chords.chords,
+      ...chords.seventhChords,
+      ...chords.ninthChords,
+      ...chords.susChords,
+    ])
       for (const start of [1, 5, 12])
         for (const pattern of arpeggioPatterns)
           for (const option of subdivisions) {

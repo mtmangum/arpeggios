@@ -6,6 +6,8 @@ const extensions = [
   { value: 'triads', label: 'Triads' },
   { value: 'sevenths', label: '7ths' },
   { value: 'ninths', label: '9ths' },
+  { value: 'sus2', label: 'Sus2' },
+  { value: 'sus4', label: 'Sus4' },
 ] as const;
 
 /** How the 7th lands on the next 3rd, in words. */

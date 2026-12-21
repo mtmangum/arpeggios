@@ -104,13 +104,18 @@ export function parseShareState(
   const q = new URLSearchParams(search);
   const box = q.get('box');
   const instrument = oneOf(q.get('instrument'), instruments) ?? d.instrument;
+  const extension =
+    oneOf(q.get('chords'), ['triads', 'sevenths', 'ninths', 'sus2', 'sus4'] as const) ??
+    d.extension;
+  // The palette holds seven chords, or ten for sus: a degree past the end is the default.
+  const chordCount = new MusicalKey(0, 'major').chordsFor(extension).length;
   return {
     view: oneOf(q.get('view'), ['chord', 'progression'] as const) ?? d.view,
     instrument,
     keyIndex: inRange(wholeNumber(q.get('key')), 0, MusicalKey.count - 1) ?? d.keyIndex,
     mode: oneOf(q.get('mode'), ['major', 'minor'] as const) ?? d.mode,
-    extension: oneOf(q.get('chords'), ['triads', 'sevenths', 'ninths'] as const) ?? d.extension,
-    degree: (inRange(wholeNumber(q.get('degree')), 1, 7) ?? d.degree + 1) - 1,
+    extension,
+    degree: (inRange(wholeNumber(q.get('degree')), 1, chordCount) ?? d.degree + 1) - 1,
     position: box === 'all' ? 'all' : (inRange(wholeNumber(box), 1, lastBoxStart) ?? d.position),
     lastBox: inRange(wholeNumber(q.get('from')), 1, lastBoxStart) ?? d.lastBox,
     progressionIndex:
