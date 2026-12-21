@@ -109,9 +109,12 @@ describe('AudioEngine delay', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  /** The bus's nodes: send, wet, and feedback gains, the delay line, and its tone filter. */
+  /**
+   * The bus's nodes: send, wet, and feedback gains, the delay line, and its tone filter. The
+   * first gain is the output trim after the limiter, built with every context.
+   */
   const bus = () => {
-    const [send, feedback, wet] = fake.made.gain;
+    const [, send, feedback, wet] = fake.made.gain;
     return { send, feedback, wet, delay: fake.made.delay[0], tone: fake.made.filter[0] };
   };
 
@@ -120,7 +123,7 @@ describe('AudioEngine delay', () => {
     await engine.prepare();
     expect(fake.made.delay).toHaveLength(0);
     expect(fake.made.filter).toHaveLength(0);
-    expect(fake.made.gain).toHaveLength(0);
+    expect(fake.made.gain).toHaveLength(1); // only the output trim
     engine.setDelay(undefined); // still nothing to switch off
     expect(fake.made.delay).toHaveLength(0);
     engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
@@ -129,16 +132,19 @@ describe('AudioEngine delay', () => {
     expect(fake.made.delay).toHaveLength(1);
   });
 
-  it('taps the compressor into a delay line whose echoes go to the speakers and back round', async () => {
+  it('taps the compressor into a delay line whose echoes go to the limiter and back round', async () => {
     const engine = new AudioEngine();
     await engine.prepare();
     engine.setDelay({ seconds: 0.3, feedback: 0.5, mix: 0.25 });
     const { send, feedback, wet, delay, tone } = bus();
-    expect(fake.made.compressor[0].connect).toHaveBeenCalledWith(fake.destination);
-    expect(fake.made.compressor[0].connect).toHaveBeenCalledWith(send);
+    const [compressor, limiter] = fake.made.compressor;
+    expect(compressor.connect).toHaveBeenCalledWith(limiter);
+    expect(compressor.connect).toHaveBeenCalledWith(send);
     expect(send.connect).toHaveBeenCalledWith(delay);
     expect(delay.connect).toHaveBeenCalledWith(wet);
-    expect(wet.connect).toHaveBeenCalledWith(fake.destination);
+    // The echoes meet the plain sound at the limiter, so together they cannot clip.
+    expect(wet.connect).toHaveBeenCalledWith(limiter);
+    expect(wet.connect).not.toHaveBeenCalledWith(fake.destination);
     expect(delay.connect).toHaveBeenCalledWith(tone);
     expect(tone.connect).toHaveBeenCalledWith(feedback);
     expect(feedback.connect).toHaveBeenCalledWith(delay);

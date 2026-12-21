@@ -34,6 +34,9 @@ interface PlayingNote {
 
 /** Each note is loud; the compressor on the output keeps overlapping notes from clipping. */
 const voiceGain = 0.8;
+/** The output limiter's threshold in dB, and the trim after it, which keep the sum under full scale. */
+export const limiterThreshold = -6;
+export const outputTrim = 0.8;
 const fadeOutSeconds = 0.03;
 /** How long a held sound (the organ) lasts when played without a length, and how it lets go. */
 export const heldNoteSeconds = 0.9;
@@ -69,6 +72,8 @@ export class AudioEngine implements NoteAudio {
 
   private context?: AudioContext;
   private output?: AudioNode;
+  /** The last stage, where the plain sound and the echoes meet: a limiter, then a trim. */
+  private master?: AudioNode;
   private voices = new Set<PlayingNote>();
   private buffers = new Map<string, AudioBuffer>();
   /** One amp per driven voice, built on first use and shared by all its notes. */
@@ -143,6 +148,7 @@ export class AudioEngine implements NoteAudio {
     this.samples = undefined;
     this.context = undefined;
     this.output = undefined;
+    this.master = undefined;
     // Older Safari returns nothing from close(), so do not assume a promise.
     if (context && context.state !== 'closed')
       void Promise.resolve(context.close?.()).catch(() => undefined);
@@ -160,7 +166,20 @@ export class AudioEngine implements NoteAudio {
     compressor.ratio.value = 6;
     compressor.attack.value = 0.003;
     compressor.release.value = 0.15;
-    compressor.connect(context.destination);
+    // The compressor adds make-up gain, and the echoes are added after it, so together they can
+    // pass full scale and clip. A fast, hard limiter takes the sum, and a trim leaves headroom.
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = limiterThreshold;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.1;
+    const trim = context.createGain();
+    trim.gain.value = outputTrim;
+    compressor.connect(limiter);
+    limiter.connect(trim);
+    trim.connect(context.destination);
+    this.master = limiter;
     const analyser = context.createAnalyser();
     analyser.fftSize = 256;
     compressor.connect(analyser);
@@ -171,7 +190,7 @@ export class AudioEngine implements NoteAudio {
     this.lastSound = performance.now();
     // The echo network is only built once a delay is switched on, so the plain sound path has
     // nothing extra in it.
-    if (this.echo) this.bus = this.createDelayBus(context, compressor);
+    if (this.echo) this.bus = this.createDelayBus(context, compressor, limiter);
     // Playing one silent sample inside the gesture is what unlocks Safari (and older iOS).
     const silent = context.createBufferSource();
     silent.buffer = context.createBuffer(1, 1, context.sampleRate);
@@ -183,8 +202,8 @@ export class AudioEngine implements NoteAudio {
   /** Takes hold at once; `undefined` stops feeding new notes in, so echoes already out fade away. */
   setDelay(delay: DelaySettings | undefined): void {
     this.echo = delay;
-    if (delay && !this.bus && this.context && this.output)
-      this.bus = this.createDelayBus(this.context, this.output);
+    if (delay && !this.bus && this.context && this.output && this.master)
+      this.bus = this.createDelayBus(this.context, this.output, this.master);
     this.applyDelay();
   }
 
@@ -199,10 +218,10 @@ export class AudioEngine implements NoteAudio {
   }
 
   /**
-   * Wires the echo: compressor -> send -> delay -> wet -> speakers, with the delay's output
+   * Wires the echo: compressor -> send -> delay -> wet -> the limiter, with the delay's output
    * also dulled by a low-pass and fed back into itself, so each repeat is darker than the last.
    */
-  private createDelayBus(context: AudioContext, source: AudioNode): DelayBus {
+  private createDelayBus(context: AudioContext, source: AudioNode, master: AudioNode): DelayBus {
     const send = context.createGain();
     const delay = context.createDelay(maxDelaySeconds);
     const tone = context.createBiquadFilter();
@@ -213,7 +232,7 @@ export class AudioEngine implements NoteAudio {
     source.connect(send);
     send.connect(delay);
     delay.connect(wet);
-    wet.connect(context.destination);
+    wet.connect(master);
     delay.connect(tone);
     tone.connect(feedback);
     feedback.connect(delay);

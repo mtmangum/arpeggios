@@ -5,6 +5,8 @@ import {
   idleContextMs,
   damperSeconds,
   letRingSeconds,
+  limiterThreshold,
+  outputTrim,
   muteSeconds,
   organReleaseSeconds,
   notesOf,
@@ -218,8 +220,16 @@ describe('AudioEngine', () => {
     const [gain] = fake.gains;
     const [compressor] = fake.compressors;
     expect(gain.connect).toHaveBeenCalledWith(compressor);
-    expect(compressor.connect).toHaveBeenCalledWith(fake.destinations[0]);
     expect(compressor.ratio.value).toBeGreaterThan(1);
+    // Then a hard limiter, and a trim to the speakers, so nothing reaches full scale.
+    const limiter = fake.compressors[1];
+    expect(compressor.connect).toHaveBeenCalledWith(limiter);
+    expect(compressor.connect).not.toHaveBeenCalledWith(fake.destinations[0]);
+    expect(limiter.ratio.value).toBeGreaterThanOrEqual(20);
+    expect(limiter.threshold.value).toBe(limiterThreshold);
+    const trim = limiter.connect.mock.calls[0][0];
+    expect(trim.gain.value).toBe(outputTrim);
+    expect(trim.connect).toHaveBeenCalledWith(fake.destinations[0]);
   });
 
   it('starts each note at the requested audio time', async () => {

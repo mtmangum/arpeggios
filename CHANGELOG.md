@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [0.19.1] - 2026-12-20
+
+### Fixed
+
+- The sound could clip with the delay on: the echoes were added after the compressor, straight to the speakers, and together with a loud pattern they passed full scale. The plain sound and the echoes now meet at a limiter, with headroom to spare.
+
 ## [0.19.0] - 2026-12-20
 
 ### Changed
